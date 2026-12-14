@@ -42,12 +42,17 @@ def _cifras_aviso(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> 
     yield _obligatoria("pago_de", mxn(aviso.pago_de))
     if accion_de(aviso).muestra_pago_a:
         yield _obligatoria("pago_a", mxn(aviso.pago_a))
-    if not cierra(aviso):
-        yield from _cifras_vigentes(grupo, aviso, contexto)
+    if cierra(aviso):
+        # El cierre no imprime el nivel, pero el LLM lo recibe y puede nombrarlo.
+        yield _opcional("nivel", ETIQUETA_NIVEL[aviso.nivel])
+        return
+    yield from _cifras_vigentes(grupo, aviso, contexto)
 
 
 def _cifras_vigentes(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> Iterable[Cifra]:
     yield _obligatoria("nivel", ETIQUETA_NIVEL[aviso.nivel])
+    if aviso.nivel_anterior is not None:
+        yield _opcional("nivel_anterior", ETIQUETA_NIVEL[aviso.nivel_anterior])
     yield _obligatoria("hora_limite", hora(hora_limite(grupo.revision_en, aviso)))
     if (palabra := intensidad(aviso)) is not None:
         yield _obligatoria("intensidad", palabra)
@@ -75,6 +80,7 @@ def _cifras_alerta_dia(impacto: ImpactoAlerta, con_ratio_real: bool) -> Iterable
     alerta, real = impacto.alerta, impacto.real
     yield _obligatoria("zona", alerta.zona)
     yield _obligatoria("hora", hora(alerta.hora))
+    yield _opcional("nivel", ETIQUETA_NIVEL[alerta.nivel])
     yield _obligatoria("lluvia_pronosticada", mm(alerta.mm))
     if real is not None:
         yield _obligatoria("lluvia_real", mm(real.mm))

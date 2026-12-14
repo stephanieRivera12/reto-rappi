@@ -209,3 +209,67 @@ def test_zona_contenida_en_otra_se_satisface_si_aparece_sola():
     cifras = (Cifra("zona", "Centro", True), Cifra("zona", "Mitras Centro", True))
 
     assert verificar(TextoMensaje("Mitras Centro y Centro"), cifras).valido
+
+
+def _cifras_ligera_alto() -> tuple[Cifra, ...]:
+    return cifras_esperadas(grupo(aviso(mm=1.0, secundarias=())), SIN_CONTEXTO)
+
+
+TEXTO_LIGERA_ALTO = "🔴 ALTO en Santiago por lluvia ligera. Sube earnings de 55 a 78 MXN antes de las 19:30"
+
+
+def test_nivel_intensidad_y_tormenta_inventados_se_reportan():
+    texto = TEXTO_LIGERA_ALTO + ". Hay lluvia ligera, podría volverse CRÍTICO con tormenta fuerte."
+
+    resultado = verificar(TextoMensaje(texto), _cifras_ligera_alto())
+
+    assert resultado.faltantes == ()
+    assert set(resultado.inventadas) == {"CRÍTICO", "tormenta", "fuerte"}
+
+
+def test_palabras_inventadas_sin_distinguir_mayusculas_ni_acentos():
+    texto = TEXTO_LIGERA_ALTO + ". Podría pasar a critico, Tormenta Moderada."
+
+    resultado = verificar(TextoMensaje(texto), _cifras_ligera_alto())
+
+    assert set(resultado.inventadas) == {"CRÍTICO", "tormenta", "moderada"}
+
+
+def test_palabra_dentro_de_otra_no_es_inventada():
+    texto = TEXTO_LIGERA_ALTO + ". Las tormentas de otros días fueron más fuertes."
+
+    assert verificar(TextoMensaje(texto), _cifras_ligera_alto()).valido
+
+
+def test_tormenta_se_permite_con_lluvia_fuerte():
+    cifras = cifras_esperadas(grupo(aviso(mm=9.0, secundarias=())), SIN_CONTEXTO)
+    texto = "🔴 ALTO en Santiago: tormenta, lluvia fuerte. Sube earnings de 55 a 78 MXN antes de las 19:30"
+
+    assert verificar(TextoMensaje(texto), cifras).valido
+
+
+def test_palabras_de_otra_zona_del_grupo_no_son_inventadas():
+    g = grupo(
+        aviso(mm=1.0, secundarias=()),
+        aviso(zona="Centro", nivel=NivelRiesgo.CRITICO, mm=9.0, pago_a=97, secundarias=()),
+    )
+    texto = (
+        "🔴 ALTO en Santiago, lluvia ligera: sube de 55 a 78 MXN antes de las 19:30\n"
+        "🚨 CRÍTICO en Centro, tormenta con lluvia fuerte: sube de 55 a 97 MXN antes de las 19:30"
+    )
+
+    assert verificar(TextoMensaje(texto), cifras_esperadas(g, SIN_CONTEXTO)).valido
+
+
+def test_nivel_que_recibe_el_llm_en_un_cierre_no_es_inventado():
+    g = grupo(aviso(tipo=TipoAviso.CIERRA, pago_de=78, pago_a=55))
+    texto = "✅ Termina la alerta ALTO en Santiago: vuelve de 78 a 55 MXN"
+
+    assert verificar(TextoMensaje(texto), cifras_esperadas(g, SIN_CONTEXTO)).valido
+
+
+def test_nivel_de_cada_alerta_del_resumen_no_es_inventado():
+    dia = impacto_dia(impacto(nivel=NivelRiesgo.CRITICO))
+    texto = plantilla_resumen(dia) + "\nLa alerta de Santiago fue CRÍTICO."
+
+    assert verificar(TextoMensaje(texto), cifras_resumen(dia)).valido

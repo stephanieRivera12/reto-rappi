@@ -1,10 +1,13 @@
 """Verificación antialucinación: el texto del LLM solo puede traer las cifras permitidas."""
 
 import re
+import unicodedata
 from dataclasses import replace
 from functools import reduce
 
+from agente_telegram.dominio.formato import ETIQUETA_NIVEL
 from agente_telegram.dominio.tipos import (
+    BandaLluvia,
     Cifra,
     Correccion,
     ResultadoVerificacion,
@@ -22,10 +25,16 @@ NIVEL_CRITICO = "CRÍTICO"
 SIGNO_PESOS = "$"
 # Reemplaza una cifra de palabra más larga para que no satisfaga a la que contiene ("Mitras Centro" a "Centro").
 MASCARA = "\x00"
+# Palabras que el LLM no puede inventar (spec §6.6 y §6.12): solo valen las que traen las cifras.
+PALABRAS_DE_NIVEL = tuple(ETIQUETA_NIVEL.values())
+PALABRAS_DE_INTENSIDAD = tuple(banda.value for banda in BandaLluvia)
+PALABRA_TORMENTA = "tormenta"
+INTENSIDAD_DE_TORMENTA = BandaLluvia.FUERTE.value
+FORMA_SIN_ACENTOS = "NFD"
 
 
 def verificar(texto: TextoMensaje, cifras: tuple[Cifra, ...]) -> ResultadoVerificacion:
-    """Faltan las obligatorias ausentes; sobran los números fuera de todas las cifras."""
+    """Faltan las obligatorias ausentes; sobran los números fuera de las cifras y las palabras prohibidas."""
     normalizado = _normalizar(texto)
     numeros = _numeros_de(normalizado)
     palabras = _palabras_de(cifras)
@@ -34,10 +43,9 @@ def verificar(texto: TextoMensaje, cifras: tuple[Cifra, ...]) -> ResultadoVerifi
         if cifra.obligatoria and not _aparece(cifra.texto, normalizado, numeros, palabras)
     )
     permitidos = {cifra.texto for cifra in cifras}
-    inventadas = tuple(
-        dict.fromkeys(n for n in _numeros_literales(normalizado) if not _permitido(n, permitidos))
-    )
-    return ResultadoVerificacion(faltantes, inventadas)
+    numeros_inventados = (n for n in _numeros_literales(normalizado) if not _permitido(n, permitidos))
+    palabras_inventadas = (p for p in _prohibidas(palabras) if _nombra(normalizado, p))
+    return ResultadoVerificacion(faltantes, tuple(dict.fromkeys((*numeros_inventados, *palabras_inventadas))))
 
 
 def solicitud_corregida(
@@ -102,3 +110,21 @@ def _contenedoras(palabra: str, palabras: frozenset[str]) -> list[str]:
 
 def _enmascarar(texto: str, palabras: list[str]) -> str:
     return reduce(lambda acumulado, p: _patron_palabra(p).sub(MASCARA, acumulado), palabras, texto)
+
+
+def _clave(texto: str) -> str:
+    """Forma sin mayúsculas ni acentos, para comparar palabras como las escribiría cualquiera."""
+    descompuesto = unicodedata.normalize(FORMA_SIN_ACENTOS, texto.casefold())
+    return "".join(c for c in descompuesto if not unicodedata.combining(c))
+
+
+def _prohibidas(palabras: frozenset[str]) -> tuple[str, ...]:
+    """Niveles, intensidades y "tormenta" que ninguna cifra de la solicitud respalda."""
+    permitidas = {_clave(p) for p in palabras}
+    tormenta = () if INTENSIDAD_DE_TORMENTA in permitidas else (PALABRA_TORMENTA,)
+    vocabulario = (*PALABRAS_DE_NIVEL, *PALABRAS_DE_INTENSIDAD, *tormenta)
+    return tuple(p for p in vocabulario if _clave(p) not in permitidas)
+
+
+def _nombra(normalizado: str, palabra: str) -> bool:
+    return _patron_palabra(_clave(palabra)).search(_clave(normalizado)) is not None

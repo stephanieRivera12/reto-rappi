@@ -183,7 +183,8 @@ def _grupos_sueltos():
     }
 
 
-@pytest.mark.parametrize("nombre", list(_grupos_sueltos()))
+# El nivel de un cierre es una cifra opcional que el renglón no imprime (solo la recibe el LLM).
+@pytest.mark.parametrize("nombre", [n for n in _grupos_sueltos() if n != "cierra"])
 def test_cada_cifra_esperada_aparece_en_su_bloque(nombre):
     g, contexto = _grupos_sueltos()[nombre]
     texto = plantilla(g, contexto)

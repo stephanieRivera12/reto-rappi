@@ -195,3 +195,17 @@ def test_solicitud_corregida_lista_faltantes_e_inventadas():
         solicitud.cifras,
     )
     assert solicitud.correccion is None
+
+
+def test_zona_contenida_en_otra_no_se_satisface_con_la_mayor():
+    cifras = (Cifra("zona", "Centro", True), Cifra("zona", "Mitras Centro", True))
+
+    resultado = verificar(TextoMensaje("Lluvia en Mitras Centro"), cifras)
+
+    assert [c.texto for c in resultado.faltantes] == ["Centro"]
+
+
+def test_zona_contenida_en_otra_se_satisface_si_aparece_sola():
+    cifras = (Cifra("zona", "Centro", True), Cifra("zona", "Mitras Centro", True))
+
+    assert verificar(TextoMensaje("Mitras Centro y Centro"), cifras).valido

@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import replace
+from functools import reduce
 
 from agente_telegram.dominio.tipos import (
     Cifra,
@@ -19,15 +20,18 @@ PATRON_DECIMALES_CERO = re.compile(r"(\d+)\.0+")
 NIVEL_CRITICO_SIN_ACENTO = "CRITICO"
 NIVEL_CRITICO = "CRÍTICO"
 SIGNO_PESOS = "$"
+# Reemplaza una cifra de palabra más larga para que no satisfaga a la que contiene ("Mitras Centro" a "Centro").
+MASCARA = "\x00"
 
 
 def verificar(texto: TextoMensaje, cifras: tuple[Cifra, ...]) -> ResultadoVerificacion:
     """Faltan las obligatorias ausentes; sobran los números fuera de todas las cifras."""
     normalizado = _normalizar(texto)
     numeros = _numeros_de(normalizado)
+    palabras = _palabras_de(cifras)
     faltantes = tuple(
         cifra for cifra in dict.fromkeys(cifras)
-        if cifra.obligatoria and not _aparece(cifra.texto, normalizado, numeros)
+        if cifra.obligatoria and not _aparece(cifra.texto, normalizado, numeros, palabras)
     )
     permitidos = {cifra.texto for cifra in cifras}
     inventadas = tuple(
@@ -72,8 +76,29 @@ def _permitido(numero: str, permitidos: set[str]) -> bool:
     return numero in permitidos or _sin_decimales_cero(numero) in permitidos
 
 
-def _aparece(texto_cifra: str, normalizado: str, numeros: set[str]) -> bool:
+def _palabras_de(cifras: tuple[Cifra, ...]) -> frozenset[str]:
+    """Cifras de palabra (zonas, nivel, intensidad), no de número."""
+    return frozenset(c.texto for c in cifras if not PATRON_NUMERO.fullmatch(c.texto))
+
+
+def _patron_palabra(palabra: str) -> re.Pattern[str]:
+    """Palabra o frase completa, con mayúsculas como las imprime el sistema."""
+    return re.compile(rf"(?<!\w){re.escape(palabra)}(?!\w)")
+
+
+def _aparece(texto_cifra: str, normalizado: str, numeros: set[str], palabras: frozenset[str]) -> bool:
     if PATRON_NUMERO.fullmatch(texto_cifra):
         return texto_cifra in numeros
-    # Palabras (zonas, nivel, intensidad): palabra o frase completa, con mayúsculas como las imprime el sistema.
-    return re.search(rf"(?<!\w){re.escape(texto_cifra)}(?!\w)", normalizado) is not None
+    sin_mayores = _enmascarar(normalizado, _contenedoras(texto_cifra, palabras))
+    return _patron_palabra(texto_cifra).search(sin_mayores) is not None
+
+
+def _contenedoras(palabra: str, palabras: frozenset[str]) -> list[str]:
+    """Las otras cifras de palabra que contienen a `palabra`, de la más larga a la más corta."""
+    patron = _patron_palabra(palabra)
+    otras = (p for p in palabras if p != palabra and patron.search(p))
+    return sorted(otras, key=len, reverse=True)
+
+
+def _enmascarar(texto: str, palabras: list[str]) -> str:
+    return reduce(lambda acumulado, p: _patron_palabra(p).sub(MASCARA, acumulado), palabras, texto)

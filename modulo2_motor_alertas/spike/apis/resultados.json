@@ -1,0 +1,456 @@
+{
+  "poligonos": [
+    {
+      "zona": "Centro",
+      "caracteres_wkt": 3088,
+      "truncado_por_excel": false,
+      "anillos": 1,
+      "centroide_cae_en": "Centro"
+    },
+    {
+      "zona": "Mitras Centro",
+      "caracteres_wkt": 13639,
+      "truncado_por_excel": false,
+      "anillos": 46,
+      "centroide_cae_en": "Mitras Centro"
+    },
+    {
+      "zona": "Apodaca Centro",
+      "caracteres_wkt": 11615,
+      "truncado_por_excel": false,
+      "anillos": 4,
+      "centroide_cae_en": "Apodaca Centro"
+    },
+    {
+      "zona": "Escobedo",
+      "caracteres_wkt": 18372,
+      "truncado_por_excel": false,
+      "anillos": 9,
+      "centroide_cae_en": "Escobedo"
+    },
+    {
+      "zona": "Carretera Nacional",
+      "caracteres_wkt": 32767,
+      "truncado_por_excel": true,
+      "anillos": 1,
+      "centroide_cae_en": "Carretera Nacional"
+    },
+    {
+      "zona": "MTY_Apodaca_Huinalá",
+      "caracteres_wkt": 11662,
+      "truncado_por_excel": false,
+      "anillos": 47,
+      "centroide_cae_en": "MTY_Apodaca_Huinalá"
+    },
+    {
+      "zona": "San Nicolás",
+      "caracteres_wkt": 7195,
+      "truncado_por_excel": false,
+      "anillos": 10,
+      "centroide_cae_en": "San Nicolás"
+    },
+    {
+      "zona": "Santa Catarina",
+      "caracteres_wkt": 5967,
+      "truncado_por_excel": false,
+      "anillos": 25,
+      "centroide_cae_en": "Santa Catarina"
+    },
+    {
+      "zona": "San Pedro",
+      "caracteres_wkt": 6659,
+      "truncado_por_excel": false,
+      "anillos": 11,
+      "centroide_cae_en": "San Pedro"
+    },
+    {
+      "zona": "Cumbres Poniente",
+      "caracteres_wkt": 5756,
+      "truncado_por_excel": false,
+      "anillos": 2,
+      "centroide_cae_en": "Cumbres Poniente"
+    },
+    {
+      "zona": "La Fe",
+      "caracteres_wkt": 5702,
+      "truncado_por_excel": false,
+      "anillos": 7,
+      "centroide_cae_en": "La Fe"
+    },
+    {
+      "zona": "MTY_Guadalupe",
+      "caracteres_wkt": 14944,
+      "truncado_por_excel": false,
+      "anillos": 48,
+      "centroide_cae_en": "MTY_Guadalupe"
+    },
+    {
+      "zona": "Independencia",
+      "caracteres_wkt": 2194,
+      "truncado_por_excel": false,
+      "anillos": 1,
+      "centroide_cae_en": "Independencia"
+    },
+    {
+      "zona": "Santiago",
+      "caracteres_wkt": 32767,
+      "truncado_por_excel": true,
+      "anillos": 1,
+      "centroide_cae_en": null
+    }
+  ],
+  "open_meteo": {
+    "estado_http": 200,
+    "llamadas_http": 1,
+    "unidad": "mm (suma de la hora anterior)",
+    "primera_hora": "2026-12-13T19:00",
+    "celdas_distintas": 14,
+    "zonas_mal_asignadas": [
+      "Independencia"
+    ],
+    "zonas": [
+      {
+        "zona_pedida": "Centro",
+        "celda_lat": 25.692347,
+        "celda_lon": -100.31243,
+        "elevacion_m": 546.0,
+        "celda_cae_en": "Centro",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.7,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          2,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "Mitras Centro",
+        "celda_lat": 25.717056,
+        "celda_lon": -100.37178,
+        "elevacion_m": 561.0,
+        "celda_cae_en": "Mitras Centro",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "zona_pedida": "Apodaca Centro",
+        "celda_lat": 25.80085,
+        "celda_lon": -100.19898,
+        "elevacion_m": 435.0,
+        "celda_cae_en": "Apodaca Centro",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          1.1,
+          0.0,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "Escobedo",
+        "celda_lat": 25.797695,
+        "celda_lon": -100.31602,
+        "elevacion_m": 496.0,
+        "celda_cae_en": "Escobedo",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.4
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          1,
+          3,
+          2
+        ]
+      },
+      {
+        "zona_pedida": "Carretera Nacional",
+        "celda_lat": 25.536781,
+        "celda_lon": -100.21959,
+        "elevacion_m": 591.0,
+        "celda_cae_en": "Carretera Nacional",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          2,
+          4
+        ]
+      },
+      {
+        "zona_pedida": "MTY_Apodaca_Huinalá",
+        "celda_lat": 25.723352,
+        "celda_lon": -100.13794,
+        "elevacion_m": 409.0,
+        "celda_cae_en": "MTY_Apodaca_Huinalá",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "San Nicolás",
+        "celda_lat": 25.745811,
+        "celda_lon": -100.28498,
+        "elevacion_m": 497.0,
+        "celda_cae_en": "San Nicolás",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          1.1,
+          0.7,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "Santa Catarina",
+        "celda_lat": 25.688221,
+        "celda_lon": -100.45852,
+        "elevacion_m": 671.0,
+        "celda_cae_en": "Santa Catarina",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          2,
+          2,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "San Pedro",
+        "celda_lat": 25.638071,
+        "celda_lon": -100.36904,
+        "elevacion_m": 643.0,
+        "celda_cae_en": "San Pedro",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.1,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "Cumbres Poniente",
+        "celda_lat": 25.768064,
+        "celda_lon": -100.4321,
+        "elevacion_m": 581.0,
+        "celda_cae_en": "Cumbres Poniente",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "zona_pedida": "La Fe",
+        "celda_lat": 25.720282,
+        "celda_lon": -100.25487,
+        "elevacion_m": 492.0,
+        "celda_cae_en": "La Fe",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          1.1,
+          0.4,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "MTY_Guadalupe",
+        "celda_lat": 25.643606,
+        "celda_lon": -100.16463,
+        "elevacion_m": 449.0,
+        "celda_cae_en": "MTY_Guadalupe",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "Independencia",
+        "celda_lat": 25.666021,
+        "celda_lon": -100.31154,
+        "elevacion_m": 563.0,
+        "celda_cae_en": "Centro",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          2,
+          3,
+          3
+        ]
+      },
+      {
+        "zona_pedida": "Santiago",
+        "celda_lat": 25.433056,
+        "celda_lon": -100.15789,
+        "elevacion_m": 491.0,
+        "celda_cae_en": "Santiago",
+        "mm_h_proximas_6h": [
+          0.0,
+          0.0,
+          1.1,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "prob_pct_proximas_6h": [
+          1,
+          1,
+          1,
+          1,
+          2,
+          5
+        ]
+      }
+    ]
+  },
+  "historico": {
+    "valores_distintos_por_hora_entre_zonas": 1,
+    "horas_comparadas": 720,
+    "horas_con_lluvia_dataset": 44,
+    "horas_con_lluvia_real": 65,
+    "horas_con_lluvia_en_ambos": 3,
+    "mm_totales_dataset": 177.6,
+    "mm_totales_real": 52.8,
+    "max_mm_h_dataset": 10.3,
+    "max_mm_h_real": 3.1,
+    "correlacion": -0.038
+  },
+  "weatherapi": {
+    "probado": false,
+    "motivo": "sin WEATHERAPI_KEY en el entorno"
+  },
+  "openweathermap": {
+    "probado": false,
+    "motivo": "sin OWM_API_KEY en el entorno"
+  }
+}

@@ -1,0 +1,389 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Módulo 2 · modelo de datos del motor de alertas (SQLite, 6 tablas)",
+    "locale": "es",
+    "output": "modulo2_motor_alertas/docs/modelo-datos.html",
+    "quality_profile": "standard",
+    "views": [
+      {
+        "id": "carga",
+        "label": "Carga del Módulo 1",
+        "focus": [
+          "parametros_modulo1",
+          "zonas",
+          "base_ratio",
+          "zonas_secundarias"
+        ],
+        "note": "Se recargan juntas desde parametros_modulo2.json en una sola transacción; el servicio solo las lee."
+      },
+      {
+        "id": "formula",
+        "label": "Fórmula de la zona",
+        "focus": [
+          "zonas",
+          "base_ratio"
+        ],
+        "note": "ratio proyectado = ratio_base de la zona y la hora + pendiente (pico o fuera de pico) × mm/h."
+      },
+      {
+        "id": "dedup",
+        "label": "No repetir alertas",
+        "focus": [
+          "parametros_modulo1",
+          "zonas",
+          "alertas",
+          "mensajes",
+          "zonas_secundarias"
+        ],
+        "note": "Una alerta abierta por zona; un mensaje solo cuando abre, sube 5 MXN o más, escala a ALTO o cierra."
+      }
+    ]
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 110,
+    "gapY": 40
+  },
+  "entities": [
+    {
+      "id": "zonas",
+      "label": "zonas",
+      "tag": "referencia (Módulo 1)",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "nombre",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "lat",
+          "type": "REAL"
+        },
+        {
+          "name": "lon",
+          "type": "REAL"
+        },
+        {
+          "name": "poligono_wkt",
+          "type": "TEXT"
+        },
+        {
+          "name": "pendiente_pico_mm_h",
+          "type": "REAL"
+        },
+        {
+          "name": "pendiente_fuera_pico_mm_h",
+          "type": "REAL"
+        }
+      ]
+    },
+    {
+      "id": "base_ratio",
+      "label": "base_ratio",
+      "tag": "referencia (Módulo 1)",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "zona_id",
+          "type": "INTEGER",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "zonas.id"
+        },
+        {
+          "name": "hora",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "ratio_base",
+          "type": "REAL"
+        },
+        {
+          "name": "es_pico",
+          "type": "INTEGER"
+        }
+      ]
+    },
+    {
+      "id": "zonas_secundarias",
+      "label": "zonas_secundarias",
+      "tag": "referencia (Módulo 1)",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "zona_id",
+          "type": "INTEGER",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "zonas.id"
+        },
+        {
+          "name": "secundaria_id",
+          "type": "INTEGER",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "zonas.id"
+        }
+      ]
+    },
+    {
+      "id": "parametros_modulo1",
+      "label": "parametros_modulo1",
+      "tag": "referencia (Módulo 1)",
+      "row": 3,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "version_esquema",
+          "type": "TEXT"
+        },
+        {
+          "name": "cargado_en",
+          "type": "TEXT"
+        },
+        {
+          "name": "corte_saturacion",
+          "type": "REAL"
+        },
+        {
+          "name": "variacion_p80_pct",
+          "type": "REAL"
+        },
+        {
+          "name": "variacion_p90_pct",
+          "type": "REAL"
+        },
+        {
+          "name": "pago_normal_mxn",
+          "type": "REAL"
+        },
+        {
+          "name": "pago_recargo_mxn",
+          "type": "REAL"
+        },
+        {
+          "name": "repartidores_recargo_pct",
+          "type": "REAL"
+        },
+        {
+          "name": "pago_alto_mxn",
+          "type": "REAL"
+        },
+        {
+          "name": "repartidores_alto_pct",
+          "type": "REAL"
+        },
+        {
+          "name": "pago_tope_mxn",
+          "type": "REAL"
+        }
+      ]
+    },
+    {
+      "id": "alertas",
+      "label": "alertas",
+      "tag": "operación",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "zona_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "zonas.id"
+        },
+        {
+          "name": "nivel",
+          "type": "TEXT"
+        },
+        {
+          "name": "estado",
+          "type": "TEXT"
+        },
+        {
+          "name": "mm_h",
+          "type": "REAL"
+        },
+        {
+          "name": "ratio_proyectado",
+          "type": "REAL"
+        },
+        {
+          "name": "earnings_mxn",
+          "type": "REAL"
+        },
+        {
+          "name": "abierta_en",
+          "type": "TEXT"
+        },
+        {
+          "name": "actualizada_en",
+          "type": "TEXT"
+        },
+        {
+          "name": "cerrada_en",
+          "type": "TEXT"
+        }
+      ]
+    },
+    {
+      "id": "mensajes",
+      "label": "mensajes",
+      "tag": "operación",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "alerta_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "alertas.id"
+        },
+        {
+          "name": "revision_en",
+          "type": "TEXT"
+        },
+        {
+          "name": "tipo",
+          "type": "TEXT"
+        },
+        {
+          "name": "earnings_de_mxn",
+          "type": "REAL"
+        },
+        {
+          "name": "earnings_a_mxn",
+          "type": "REAL"
+        },
+        {
+          "name": "aviso_json",
+          "type": "TEXT"
+        },
+        {
+          "name": "creado_en",
+          "type": "TEXT"
+        },
+        {
+          "name": "enviado_en",
+          "type": "TEXT"
+        },
+        {
+          "name": "intentos",
+          "type": "INTEGER"
+        },
+        {
+          "name": "ultimo_error",
+          "type": "TEXT"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "base_zona",
+      "from": "base_ratio",
+      "to": "zonas",
+      "label": "24 horas por zona",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "sec_zona",
+      "from": "zonas_secundarias",
+      "to": "zonas",
+      "label": "de la zona",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "sec_vecina",
+      "from": "zonas_secundarias",
+      "to": "zonas",
+      "label": "a monitorear",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "alerta_zona",
+      "from": "alertas",
+      "to": "zonas",
+      "label": "una abierta por zona",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "mensaje_alerta",
+      "from": "mensajes",
+      "to": "alertas",
+      "label": "abre, sube, escala, cierra",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Fórmulas con estos datos",
+      "items": [
+        "Ratio proyectado = ratio_base (zona, hora) + pendiente × mm/h; la pendiente es la de pico si es_pico = 1 en esa fila de base_ratio.",
+        "ALTO si llueve y el ratio ≥ corte_saturacion (1.8); MEDIO si llueve y queda entre el objetivo (1.51) y 1.8.",
+        "Objetivo = corte_saturacion ÷ (1 + variación del percentil elegido); el pago interpola entre normal (0 %), recargo y alto, con tope en pago_tope_mxn."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Reglas que la base hace cumplir",
+      "items": [
+        "Índice único parcial: una sola alerta con estado = 'abierta' por zona_id.",
+        "nivel ∈ {MEDIO, ALTO}; estado ∈ {abierta, cerrada}; tipo ∈ {abre, sube, escala, cierra}.",
+        "base_ratio: 14 zonas × 24 horas = 336 filas, sale de base_por_hora y horas_pico del Módulo 1; es_pico ∈ {0, 1}; cerrada_en es nulo mientras la alerta sigue abierta.",
+        "parametros_modulo1 tiene una sola fila (id = 1); la recarga la reemplaza junto con zonas y base_ratio."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Lo que no es tabla",
+      "items": [
+        "En .env: PERCENTIL_COBERTURA (p80 o p90), PASO_SUBIDA_MXN, HORIZONTE_H, rutas, URL de Open-Meteo y secretos.",
+        "La lluvia del modo repetición se lee del Excel de marzo.",
+        "Zonas secundarias del mensaje: las de zonas_secundarias de la zona que no tienen su propia alerta abierta."
+      ]
+    }
+  ]
+}

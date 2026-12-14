@@ -8,3 +8,6 @@ __pycache__/
 .DS_Store
 .claude/settings.local.json
 .env
+
+# Base SQLite del Módulo 2 (se regenera con la carga)
+modulo2_motor_alertas/datos/

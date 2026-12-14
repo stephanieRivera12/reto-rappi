@@ -89,6 +89,17 @@ que el JSON es reproducible byte a byte y que el reporte no carga nada de intern
     └── tests/                         # pruebas del contrato y de las afirmaciones
 ```
 
+## Módulo 2: alertas de lluvia
+
+Servicio de línea de comandos que revisa el pronóstico de lluvia y emite avisos de earnings con las
+reglas del Módulo 1. Comandos `servir`, `revisar` y `repetir` (demo con lluvia de marzo de 2024):
+
+```bash
+uv run python modulo2_motor_alertas/alertas.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
+```
+
+Configuración, comandos y limitaciones en [`modulo2_motor_alertas/README.md`](modulo2_motor_alertas/README.md).
+
 ## Limitaciones
 
 - Es un solo mes, y la lluvia es la misma en toda la ciudad: la muestra efectiva para la lluvia

@@ -37,7 +37,15 @@ TABLAS_ESPERADAS = {
     "mensajes",
     "reservas_envio",
 }
-VERSION_ACTUAL = 2
+VERSION_ACTUAL = 3
+VERSION_PREVIA = 2
+CARPETA_MIGRACIONES = Path(__file__).parents[2] / "motor_alertas" / "adaptadores" / "sqlite" / "migraciones"
+NIVELES_VALIDOS = ("BAJO", "MEDIO", "ALTO", "CRITICO")
+NIVEL_INVALIDO = "OTRO"
+INSERTAR_ALERTA = (
+    "INSERT INTO alertas (zona_id, nivel, estado, mm_h, ratio_proyectado, abierta_en, actualizada_en) "
+    "VALUES (1, ?, ?, 1, 1, 'x', 'x')"
+)
 ZONAS_REALES = 14
 FILAS_BASE_RATIO = 14 * 24
 REVISION_1 = datetime(2026, 3, 10, 20, 0, tzinfo=UTC)
@@ -133,6 +141,93 @@ def test_migrar_dos_veces_no_cambia_nada(con_referencia, referencia_real):
     version = SqliteEsquema(con_referencia).migrar()
     assert version == VERSION_ACTUAL
     assert list(SqliteAlertas(con_referencia).abiertas()) == [zona]
+
+
+def _zona_minima(conexion: sqlite3.Connection) -> None:
+    conexion.execute(
+        "INSERT INTO zonas (id, nombre, lat, lon, poligono_wkt, pendiente_pico_mm_h, "
+        "pendiente_fuera_pico_mm_h) VALUES (1, 'Z', 0, 0, 'P', 1, 1)"
+    )
+
+
+def test_migrar_llega_a_la_version_3(tmp_path):
+    assert SqliteEsquema(tmp_path / "alertas.db").migrar() == 3
+
+
+def test_alertas_acepta_los_cuatro_niveles_y_rechaza_otro(tmp_path):
+    ruta = tmp_path / "alertas.db"
+    SqliteEsquema(ruta).migrar()
+    conexion = abrir(ruta)
+    _zona_minima(conexion)
+    for nivel in NIVELES_VALIDOS:
+        conexion.execute(INSERTAR_ALERTA, (nivel, "cerrada"))
+    with pytest.raises(sqlite3.IntegrityError):
+        conexion.execute(INSERTAR_ALERTA, (NIVEL_INVALIDO, "cerrada"))
+    conexion.close()
+
+
+def _base_en_version_2(ruta: Path) -> None:
+    conexion = abrir(ruta)
+    for archivo in sorted(CARPETA_MIGRACIONES.glob("00[12]_*.sql")):
+        conexion.executescript(archivo.read_text(encoding="utf-8"))
+    conexion.execute(f"PRAGMA user_version = {VERSION_PREVIA}")
+    conexion.close()
+
+
+def test_migrar_desde_la_version_2_conserva_alertas_mensajes_e_indice(tmp_path):
+    ruta = tmp_path / "alertas.db"
+    _base_en_version_2(ruta)
+    conexion = abrir(ruta)
+    _zona_minima(conexion)
+    conexion.execute(INSERTAR_ALERTA, ("ALTO", "abierta"))
+    conexion.execute(
+        "INSERT INTO mensajes (alerta_id, revision_en, tipo, aviso_json, creado_en) "
+        "VALUES (1, 'r', 'abre', '{}', 'c')"
+    )
+    antes = tuple(conexion.execute("SELECT * FROM alertas").fetchone())
+    mensaje = tuple(conexion.execute("SELECT * FROM mensajes").fetchone())
+    conexion.close()
+
+    assert SqliteEsquema(ruta).migrar() == VERSION_ACTUAL
+
+    conexion = abrir(ruta)
+    assert tuple(conexion.execute("SELECT * FROM alertas").fetchone()) == antes
+    assert tuple(conexion.execute("SELECT * FROM mensajes").fetchone()) == mensaje
+    with pytest.raises(sqlite3.IntegrityError):
+        conexion.execute(INSERTAR_ALERTA, ("MEDIO", "abierta"))
+    assert conexion.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    assert conexion.execute("PRAGMA foreign_key_check").fetchall() == []
+    conexion.close()
+
+
+def test_migrar_con_claves_foraneas_rotas_hace_rollback_y_nombra_la_migracion(tmp_path):
+    ruta = tmp_path / "alertas.db"
+    _base_en_version_2(ruta)
+    conexion = abrir(ruta)
+    conexion.execute("PRAGMA foreign_keys = OFF")
+    conexion.execute(
+        "INSERT INTO mensajes (alerta_id, revision_en, tipo, aviso_json, creado_en) "
+        "VALUES (99, 'r', 'abre', '{}', 'c')"
+    )
+    conexion.close()
+
+    with pytest.raises(sqlite3.IntegrityError, match="003_cuatro_niveles"):
+        SqliteEsquema(ruta).migrar()
+
+    conexion = abrir(ruta)
+    assert conexion.execute("PRAGMA user_version").fetchone()[0] == VERSION_PREVIA
+    conexion.close()
+
+
+def test_guardar_y_leer_alerta_critico(con_referencia, referencia_real):
+    zona = _nombre(referencia_real)
+    repo = SqliteAlertas(con_referencia)
+    critico = replace(_aviso(zona), nivel=NivelRiesgo.CRITICO)
+    decision = replace(_decision(zona, nivel=NivelRiesgo.CRITICO), aviso=critico)
+    _guardar(repo, REVISION_1, decision)
+    assert repo.abiertas()[zona].nivel is NivelRiesgo.CRITICO
+    pendiente = next(iter(SqliteBandejaSalida(con_referencia).pendientes()))
+    assert pendiente.avisos[0].aviso.nivel is NivelRiesgo.CRITICO
 
 
 def test_indice_rechaza_segunda_alerta_abierta(con_referencia, referencia_real):

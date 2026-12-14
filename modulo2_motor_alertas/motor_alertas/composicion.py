@@ -118,12 +118,23 @@ def exigir_modo_vivo(config: Configuracion) -> None:
 def _rutas_protegidas(config: Configuracion) -> set[Path]:
     """Lo que la repetición jamás debe borrar: la base viva con sus auxiliares y los insumos."""
     base_viva = {Path(f"{config.ruta_bd}{sufijo}") for sufijo in SUFIJOS_BD}
-    return base_viva | {config.ruta_excel, config.ruta_parametros_modulo1, config.ruta_log}
+    otras = {config.ruta_excel, config.ruta_parametros_modulo1, config.ruta_log, config.ruta_log_repeticion}
+    return base_viva | otras
+
+
+def _sin_mayusculas(ruta: Path) -> str:
+    """Forma de comparar rutas válida también en discos que no distinguen mayúsculas."""
+    return str(ruta).casefold()
+
+
+def _es_protegida(config: Configuracion) -> bool:
+    protegidas = map(_sin_mayusculas, _rutas_protegidas(config))
+    return _sin_mayusculas(config.ruta_bd_repeticion) in protegidas
 
 
 def reiniciar_bd_repeticion(config: Configuracion) -> None:
     """Borra solo `ruta_bd_repeticion` (y sus auxiliares) si de verdad parece una base propia."""
-    if config.ruta_bd_repeticion in _rutas_protegidas(config):
+    if _es_protegida(config):
         raise ConfiguracionInvalida(MENSAJE_RUTA_PROTEGIDA)
     if config.ruta_bd_repeticion.suffix not in EXTENSIONES_BD:
         raise ConfiguracionInvalida(MENSAJE_EXTENSION_BD)
@@ -156,7 +167,7 @@ def construir_servicio(config: Configuracion, reloj: Reloj | None = None) -> Ser
     """Arma el servicio; `reloj` solo se pasa para sustituir el que toca según `MODO`."""
     reloj = reloj or _reloj_por_defecto(config)
     ruta_bd = config.ruta_bd_activa
-    registro = RegistroJsonl(config.ruta_log)
+    registro = RegistroJsonl(config.ruta_log_activa)
     referencia = SqliteReferencia(ruta_bd)
     preparar = PrepararBase(
         DependenciasPreparacion(

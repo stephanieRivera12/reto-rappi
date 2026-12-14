@@ -241,6 +241,7 @@ def _repeticion_en(raiz: Path, **rutas: str) -> Configuracion:
         ("RAPPI_EXCEL", "rappi_delivery_case_data.xlsx"),
         ("RUTA_PARAMETROS_MODULO1", "modulo1_diagnostico/salidas/parametros_modulo2.json"),
         ("RUTA_LOG", "modulo2_motor_alertas/datos/motor.log"),
+        ("RUTA_LOG_REPETICION", "modulo2_motor_alertas/datos/repeticion.log"),
         ("RUTA_BD", "modulo2_motor_alertas/datos/motor_alertas.db"),
     ],
 )
@@ -251,6 +252,18 @@ def test_reiniciar_rechaza_borrar_otra_ruta_configurada(raiz_con_insumos, variab
     with pytest.raises(ConfiguracionInvalida, match="RUTA_BD_REPETICION"):
         reiniciar_bd_repeticion(config)
     assert config.ruta_bd_repeticion.exists()
+
+
+def test_reiniciar_rechaza_la_bd_viva_escrita_con_otras_mayusculas(raiz_con_insumos):
+    """En macOS y Windows `MOTOR_ALERTAS.db` y `motor_alertas.db` son el mismo archivo."""
+    config = _repeticion_en(
+        raiz_con_insumos, RUTA_BD_REPETICION="modulo2_motor_alertas/datos/MOTOR_ALERTAS.db"
+    )
+    config.ruta_bd.parent.mkdir(parents=True, exist_ok=True)
+    config.ruta_bd.write_text("x")
+    with pytest.raises(ConfiguracionInvalida, match="RUTA_BD_REPETICION"):
+        reiniciar_bd_repeticion(config)
+    assert config.ruta_bd.exists()
 
 
 @pytest.mark.parametrize("sufijo", ["-wal", "-shm", "-journal"])

@@ -1,4 +1,4 @@
-CREATE TABLE zonas (
+CREATE TABLE IF NOT EXISTS zonas (
     id INTEGER PRIMARY KEY,
     nombre TEXT NOT NULL UNIQUE,
     lat REAL NOT NULL,
@@ -8,7 +8,7 @@ CREATE TABLE zonas (
     pendiente_fuera_pico_mm_h REAL NOT NULL
 );
 
-CREATE TABLE base_ratio (
+CREATE TABLE IF NOT EXISTS base_ratio (
     zona_id INTEGER NOT NULL REFERENCES zonas(id),
     hora INTEGER NOT NULL CHECK (hora BETWEEN 0 AND 23),
     ratio_base REAL NOT NULL,
@@ -16,14 +16,14 @@ CREATE TABLE base_ratio (
     PRIMARY KEY (zona_id, hora)
 );
 
-CREATE TABLE zonas_secundarias (
+CREATE TABLE IF NOT EXISTS zonas_secundarias (
     zona_id INTEGER NOT NULL REFERENCES zonas(id),
     secundaria_id INTEGER NOT NULL REFERENCES zonas(id),
     PRIMARY KEY (zona_id, secundaria_id),
     CHECK (zona_id <> secundaria_id)
 );
 
-CREATE TABLE parametros_modulo1 (
+CREATE TABLE IF NOT EXISTS parametros_modulo1 (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     version_esquema TEXT,
     cargado_en TEXT,
@@ -38,7 +38,7 @@ CREATE TABLE parametros_modulo1 (
     pago_tope_mxn REAL NOT NULL
 );
 
-CREATE TABLE alertas (
+CREATE TABLE IF NOT EXISTS alertas (
     id INTEGER PRIMARY KEY,
     zona_id INTEGER NOT NULL REFERENCES zonas(id),
     nivel TEXT NOT NULL CHECK (nivel IN ('MEDIO', 'ALTO')),
@@ -51,9 +51,9 @@ CREATE TABLE alertas (
     cerrada_en TEXT
 );
 
-CREATE UNIQUE INDEX una_abierta_por_zona ON alertas(zona_id) WHERE estado = 'abierta';
+CREATE UNIQUE INDEX IF NOT EXISTS una_abierta_por_zona ON alertas(zona_id) WHERE estado = 'abierta';
 
-CREATE TABLE mensajes (
+CREATE TABLE IF NOT EXISTS mensajes (
     id INTEGER PRIMARY KEY,
     alerta_id INTEGER NOT NULL REFERENCES alertas(id),
     revision_en TEXT NOT NULL,
@@ -67,4 +67,4 @@ CREATE TABLE mensajes (
     ultimo_error TEXT
 );
 
-CREATE INDEX mensajes_pendientes ON mensajes(revision_en, id) WHERE enviado_en IS NULL;
+CREATE INDEX IF NOT EXISTS mensajes_pendientes ON mensajes(revision_en, id) WHERE enviado_en IS NULL;

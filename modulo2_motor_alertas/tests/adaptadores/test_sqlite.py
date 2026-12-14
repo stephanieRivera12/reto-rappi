@@ -2,7 +2,7 @@
 
 import sqlite3
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -35,8 +35,9 @@ TABLAS_ESPERADAS = {
     "parametros_modulo1",
     "alertas",
     "mensajes",
+    "reservas_envio",
 }
-VERSION_INICIAL = 1
+VERSION_ACTUAL = 2
 ZONAS_REALES = 14
 FILAS_BASE_RATIO = 14 * 24
 REVISION_1 = datetime(2026, 3, 10, 20, 0, tzinfo=UTC)
@@ -102,7 +103,7 @@ def _filas(ruta: Path, tabla: str) -> int:
         conexion.close()
 
 
-def test_migrar_crea_las_seis_tablas(tmp_path):
+def test_migrar_crea_todas_las_tablas(tmp_path):
     ruta = tmp_path / "nueva" / "alertas.db"
     version = SqliteEsquema(ruta).migrar()
     conexion = abrir(ruta)
@@ -110,14 +111,27 @@ def test_migrar_crea_las_seis_tablas(tmp_path):
     guardada = conexion.execute("PRAGMA user_version").fetchone()[0]
     conexion.close()
     assert TABLAS_ESPERADAS <= tablas
-    assert version == guardada == VERSION_INICIAL
+    assert version == guardada == VERSION_ACTUAL
+
+
+def test_migrar_tolera_tablas_ya_creadas_por_otro_proceso(tmp_path):
+    """Dos arranques simultáneos: el segundo ve user_version 0 pero las tablas ya existen."""
+    ruta = tmp_path / "alertas.db"
+    SqliteEsquema(ruta).migrar()
+    conexion = abrir(ruta)
+    conexion.execute("PRAGMA user_version = 0")
+    conexion.close()
+
+    version = SqliteEsquema(ruta).migrar()
+
+    assert version == VERSION_ACTUAL
 
 
 def test_migrar_dos_veces_no_cambia_nada(con_referencia, referencia_real):
     zona = _nombre(referencia_real)
     _guardar(SqliteAlertas(con_referencia), REVISION_1, _decision(zona))
     version = SqliteEsquema(con_referencia).migrar()
-    assert version == VERSION_INICIAL
+    assert version == VERSION_ACTUAL
     assert list(SqliteAlertas(con_referencia).abiertas()) == [zona]
 
 
@@ -267,6 +281,26 @@ def test_anotar_fallo_suma_intentos(con_referencia, referencia_real):
     ).fetchall()
     assert [tuple(f) for f in filas] == [(2, ERROR_DE_ENVIO, None)] * 2
     assert len(bandeja.pendientes()) == 2
+
+
+def test_otra_bandeja_no_ve_los_grupos_que_ya_tomo_la_primera(con_referencia, referencia_real):
+    _guardar_dos_revisiones(con_referencia, referencia_real)
+    assert len(SqliteBandejaSalida(con_referencia).pendientes()) == 2
+    assert SqliteBandejaSalida(con_referencia).pendientes() == ()
+
+
+def test_un_grupo_que_fallo_queda_libre_para_otra_bandeja(con_referencia, referencia_real):
+    _guardar_dos_revisiones(con_referencia, referencia_real)
+    primera = SqliteBandejaSalida(con_referencia)
+    fallido = primera.pendientes()[0]
+    primera.anotar_fallo(fallido, ERROR_DE_ENVIO)
+    assert SqliteBandejaSalida(con_referencia).pendientes() == (fallido,)
+
+
+def test_la_reserva_de_un_proceso_que_murio_caduca(con_referencia, referencia_real):
+    _guardar_dos_revisiones(con_referencia, referencia_real)
+    SqliteBandejaSalida(con_referencia, caducidad=timedelta(0)).pendientes()
+    assert len(SqliteBandejaSalida(con_referencia).pendientes()) == 2
 
 
 def test_guardar_rechaza_si_las_abiertas_cambiaron_desde_la_decision(con_referencia, referencia_real):

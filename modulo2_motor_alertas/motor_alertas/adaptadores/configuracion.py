@@ -18,6 +18,7 @@ VAR_RUTA_BD_REPETICION = "RUTA_BD_REPETICION"
 VAR_RUTA_PARAMETROS = "RUTA_PARAMETROS_MODULO1"
 VAR_RUTA_EXCEL = "RAPPI_EXCEL"
 VAR_RUTA_LOG = "RUTA_LOG"
+VAR_RUTA_LOG_REPETICION = "RUTA_LOG_REPETICION"
 VAR_URL = "OPEN_METEO_URL"
 VAR_ZONA = "ZONA_HORARIA"
 ZONA_HORARIA_ADMITIDA = "America/Monterrey"  # el adaptador de Open-Meteo exige su desfase
@@ -78,6 +79,7 @@ class Configuracion:
     ruta_parametros_modulo1: Path
     ruta_excel: Path
     ruta_log: Path
+    ruta_log_repeticion: Path
     open_meteo_url: str
     zona_horaria: ZoneInfo
     tiempo_espera_s: float
@@ -94,6 +96,10 @@ class Configuracion:
     @property
     def ruta_bd_activa(self) -> Path:
         return self.ruta_bd_repeticion if self.modo is Modo.REPETICION else self.ruta_bd
+
+    @property
+    def ruta_log_activa(self) -> Path:
+        return self.ruta_log_repeticion if self.modo is Modo.REPETICION else self.ruta_log
 
 
 def _invalida(variable: str, motivo: str) -> ConfiguracionInvalida:
@@ -205,6 +211,7 @@ def _texto(entorno: Mapping[str, str], variable: str) -> str:
 def _validadores_de_rutas(raiz: Path) -> dict[str, Validador]:
     variables = (
         VAR_RUTA_BD, VAR_RUTA_BD_REPETICION, VAR_RUTA_PARAMETROS, VAR_RUTA_EXCEL, VAR_RUTA_LOG,
+        VAR_RUTA_LOG_REPETICION,
     )
     return {variable: _ruta_en(variable, raiz) for variable in variables}
 
@@ -240,6 +247,7 @@ def cargar_configuracion(entorno: Mapping[str, str], raiz: Path) -> Configuracio
         ruta_parametros_modulo1=v[VAR_RUTA_PARAMETROS],
         ruta_excel=v[VAR_RUTA_EXCEL],
         ruta_log=v[VAR_RUTA_LOG],
+        ruta_log_repeticion=v[VAR_RUTA_LOG_REPETICION],
         open_meteo_url=v[VAR_URL],
         zona_horaria=v[VAR_ZONA],
         tiempo_espera_s=v[VAR_ESPERA],

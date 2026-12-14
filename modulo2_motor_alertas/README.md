@@ -21,7 +21,7 @@ El `.env` no se sube a git. Las variables del proceso ganan sobre las del archiv
 
 | Grupo | Variables |
 |---|---|
-| Rutas (dentro del repo) | `RUTA_BD`, `RUTA_BD_REPETICION`, `RUTA_LOG`, `RUTA_PARAMETROS_MODULO1`, `RAPPI_EXCEL` |
+| Rutas (dentro del repo) | `RUTA_BD`, `RUTA_BD_REPETICION`, `RUTA_LOG`, `RUTA_LOG_REPETICION`, `RUTA_PARAMETROS_MODULO1`, `RAPPI_EXCEL` |
 | Open-Meteo | `OPEN_METEO_URL` (https; http solo a localhost), `ZONA_HORARIA` (solo `America/Monterrey`), `TIEMPO_ESPERA_S`, `REINTENTOS` |
 | Operación | `MODO` (`vivo` o `repeticion`), `FECHA_REPETICION`, `FRECUENCIA_MIN`, `NIVEL_LOG` |
 | Política | `PERCENTIL_COBERTURA` (p80 o p90), `HORIZONTE_H` (1 a 3), `PASO_SUBIDA_MXN`, `MINUTOS_PARA_ACTUAR` |
@@ -75,7 +75,8 @@ zonas secundarias).
 ## Salidas
 
 - Los avisos salen por la salida estándar; el resto de los mensajes lleva nivel y origen.
-- `RUTA_LOG` guarda una línea JSON por revisión o envío (auditoría).
+- `RUTA_LOG` guarda una línea JSON por revisión o envío (auditoría). El modo repetición
+  escribe en `RUTA_LOG_REPETICION`, así la auditoría simulada no se mezcla con la viva.
 - Las bases SQLite viven en `modulo2_motor_alertas/datos/` (ignorada por git). Nunca se registran
   secretos: el servicio no vuelca el entorno.
 
@@ -94,7 +95,7 @@ En `docs/`:
 - [`motor_decision.md`](docs/motor_decision.md): reglas del motor y forma del mensaje.
 - [Arquitectura](docs/modelo-alertas-puertos-adaptadores-y-outbox-light.svg): puertos, adaptadores y outbox.
 - [Secuencia](docs/modelo-secuencia.svg): arranque, revisión y despacho de avisos.
-- [Modelo de datos](docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg): las 6 tablas de SQLite (fuente: `modelo-datos.archify.json`).
+- [Modelo de datos](docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg): las 6 tablas de SQLite (fuente: `modelo-datos.archify.json`). La migración 002 añade `reservas_envio`, con la que cada proceso reserva los avisos que va a enviar.
 
 ## Limitaciones
 

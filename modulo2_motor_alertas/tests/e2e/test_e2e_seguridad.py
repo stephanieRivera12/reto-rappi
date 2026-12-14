@@ -45,6 +45,7 @@ def test_los_secretos_del_entorno_no_salen_por_stdout_stderr_ni_log(escenario, c
     repeticion = escenario.correr("repetir", "--desde", "2024-03-12T17", "--hasta", "2024-03-12T22", **secretos)
     salidas = revision.stdout + revision.stderr + repeticion.stdout + repeticion.stderr
     salidas += escenario.log.read_text(encoding="utf-8")
+    salidas += escenario.log_repeticion.read_text(encoding="utf-8")
     assert revision.returncode == 0 and repeticion.returncode == 0
     assert SECRETO not in salidas
 

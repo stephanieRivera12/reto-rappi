@@ -61,6 +61,10 @@ class Escenario:
     def log(self) -> Path:
         return self.carpeta / "motor.log"
 
+    @property
+    def log_repeticion(self) -> Path:
+        return self.carpeta / "repeticion.log"
+
     def _relativa(self, ruta: Path) -> str:
         return str(ruta.relative_to(RAIZ_REPOSITORIO))
 
@@ -69,6 +73,7 @@ class Escenario:
             "RUTA_BD": self._relativa(self.bd),
             "RUTA_BD_REPETICION": self._relativa(self.bd_repeticion),
             "RUTA_LOG": self._relativa(self.log),
+            "RUTA_LOG_REPETICION": self._relativa(self.log_repeticion),
         }
         sistema = {k: os.environ[k] for k in VARIABLES_DEL_SISTEMA if k in os.environ}
         return {**sistema, **ENTORNO_BASE, **propio, **self.cambios, **extra}
@@ -99,10 +104,12 @@ class Escenario:
             conexion.execute(sql)
         conexion.close()
 
-    def entradas_log(self) -> list[dict]:
-        if not self.log.exists():
+    def entradas_log(self, ruta: Path | None = None) -> list[dict]:
+        """Líneas del registro vivo, o del que se indique (p. ej. `log_repeticion`)."""
+        registro = ruta or self.log
+        if not registro.exists():
             return []
-        lineas = self.log.read_text(encoding=CODIFICACION).splitlines()
+        lineas = registro.read_text(encoding=CODIFICACION).splitlines()
         return [json.loads(linea) for linea in lineas]
 
     def apuntar_a(self, **rutas: Path) -> None:

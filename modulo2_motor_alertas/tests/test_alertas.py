@@ -122,7 +122,8 @@ def test_repetir_reinicia_la_bd_revisa_cada_hora_y_resume(raiz_cli, capsys):
     assert codigo == alertas.SALIDA_OK
     resumen = capsys.readouterr().out.splitlines()[-1]
     assert resumen.startswith("Resumen: ") and resumen.endswith("de 2 revisiones con salida")
-    lineas = (raiz_cli / "modulo2_motor_alertas/datos/motor.log").read_text().splitlines()
+    assert not (raiz_cli / "modulo2_motor_alertas/datos/motor.log").exists()
+    lineas = (raiz_cli / "modulo2_motor_alertas/datos/repeticion.log").read_text().splitlines()
     revisiones = {
         (e["revision_en"], e["hora_objetivo"])
         for e in map(json.loads, lineas)

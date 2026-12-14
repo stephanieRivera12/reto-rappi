@@ -59,7 +59,7 @@ def test_pagos_a_de_los_avisos_en_alto_van_de_61_a_97_con_mediana_73(marzo):
 
 def test_zona_horas_de_marzo_en_el_registro_son_283_alto_y_63_medio(marzo):
     escenario, _ = marzo
-    decisiones = [e for e in escenario.entradas_log() if e["evento"] == EVENTO_DECISION]
+    decisiones = [e for e in escenario.entradas_log(escenario.log_repeticion) if e["evento"] == EVENTO_DECISION]
     niveles = Counter(e["nivel"] for e in decisiones)
     assert (niveles["ALTO"], niveles["MEDIO"]) == (ZONA_HORAS_ALTO, ZONA_HORAS_MEDIO)
 
@@ -72,3 +72,8 @@ def test_no_queda_ningun_mensaje_sin_enviar(marzo):
 def test_repetir_no_toca_la_base_viva(marzo):
     escenario, _ = marzo
     assert not escenario.bd.exists()
+
+
+def test_repetir_no_escribe_en_el_registro_vivo(marzo):
+    escenario, _ = marzo
+    assert not escenario.log.exists()

@@ -137,3 +137,79 @@ def test_sin_alerta_ni_nivel_nada():
     for proyeccion in (_seca(), _proyeccion(None, None, MmPorHora(0.3), Ratio(1.0))):
         d = _decidir(None, proyeccion)
         assert (d.accion, d.aviso, d.alerta) == (Accion.NADA, None, None)
+
+
+def test_abre_bajo_sin_pago():
+    d = _decidir(None, _proyeccion(NivelRiesgo.BAJO, None, MM_MEDIO, RATIO_MEDIO))
+    assert (d.accion, d.aviso.tipo, d.aviso.nivel) == (
+        Accion.ABRIR,
+        TipoAviso.ABRE,
+        NivelRiesgo.BAJO,
+    )
+    assert d.aviso.pago_a is None
+    assert d.alerta.earnings_mxn is None
+
+
+def test_escala_de_bajo_a_medio():
+    d = _decidir(
+        _abierta(NivelRiesgo.BAJO, None),
+        _proyeccion(NivelRiesgo.MEDIO, None, MM_MEDIO, RATIO_MEDIO),
+    )
+    assert (d.accion, d.aviso.tipo) == (Accion.ESCALAR, TipoAviso.ESCALA)
+    assert (d.aviso.nivel, d.aviso.nivel_anterior) == (NivelRiesgo.MEDIO, NivelRiesgo.BAJO)
+    assert d.aviso.pago_a is None
+
+
+def test_escala_salta_niveles_de_bajo_a_alto():
+    d = _decidir(_abierta(NivelRiesgo.BAJO, None), _proyeccion(NivelRiesgo.ALTO, Mxn(74.0)))
+    assert d.accion is Accion.ESCALAR
+    assert (d.aviso.nivel, d.aviso.nivel_anterior) == (NivelRiesgo.ALTO, NivelRiesgo.BAJO)
+    assert (d.aviso.pago_de, d.aviso.pago_a) == (55.0, 74.0)
+    assert (d.alerta.nivel, d.alerta.earnings_mxn) == (NivelRiesgo.ALTO, 74.0)
+
+
+def test_escala_de_alto_a_critico_parte_del_pago_ya_subido():
+    d = _decidir(_abierta(NivelRiesgo.ALTO, Mxn(80.0)), _proyeccion(NivelRiesgo.CRITICO, Mxn(97.0)))
+    assert d.accion is Accion.ESCALAR
+    assert (d.aviso.pago_de, d.aviso.pago_a) == (80.0, 97.0)
+    assert (d.aviso.nivel, d.aviso.nivel_anterior) == (NivelRiesgo.CRITICO, NivelRiesgo.ALTO)
+
+
+def test_critico_no_regresa_a_alto():
+    abierta = _abierta(NivelRiesgo.CRITICO, Mxn(97.0))
+    d = _decidir(abierta, _proyeccion(NivelRiesgo.ALTO, Mxn(80.0)))
+    assert (d.accion, d.aviso, d.alerta) == (Accion.NADA, None, abierta)
+
+
+def test_medio_no_regresa_a_bajo():
+    abierta = _abierta(NivelRiesgo.MEDIO, None)
+    d = _decidir(abierta, _proyeccion(NivelRiesgo.BAJO, None, MM_MEDIO, RATIO_MEDIO))
+    assert (d.accion, d.aviso, d.alerta) == (Accion.NADA, None, abierta)
+
+
+def test_critico_con_critico_no_avisa_sube():
+    abierta = _abierta(NivelRiesgo.CRITICO, Mxn(97.0))
+    d = _decidir(abierta, _proyeccion(NivelRiesgo.CRITICO, Mxn(97.0)))
+    assert (d.accion, d.aviso, d.alerta) == (Accion.NADA, None, abierta)
+
+
+def test_cierra_critico_avisa_de_97_a_55():
+    abierta = _abierta(NivelRiesgo.CRITICO, Mxn(97.0))
+    d = _decidir(abierta, _seca())
+    assert (d.accion, d.aviso.tipo) == (Accion.CERRAR, TipoAviso.CIERRA)
+    assert (d.aviso.pago_de, d.aviso.pago_a) == (97.0, 55.0)
+    assert d.alerta == abierta
+
+
+def test_cierra_bajo_sin_aviso():
+    abierta = _abierta(NivelRiesgo.BAJO, None)
+    d = _decidir(abierta, _seca())
+    assert (d.accion, d.aviso, d.alerta) == (Accion.CERRAR, None, abierta)
+
+
+def test_bajo_abierta_con_nivel_desactivado_sigue_igual_y_cierra_sin_aviso():
+    abierta = _abierta(NivelRiesgo.BAJO, None)
+    con_lluvia = _decidir(abierta, _proyeccion(None, None, MmPorHora(0.3), Ratio(1.0)))
+    assert (con_lluvia.accion, con_lluvia.aviso, con_lluvia.alerta) == (Accion.NADA, None, abierta)
+    seca = _decidir(abierta, _seca())
+    assert (seca.accion, seca.aviso, seca.alerta) == (Accion.CERRAR, None, abierta)

@@ -46,6 +46,10 @@ SQL_INTENTOS = "SELECT intento FROM alucinaciones ORDER BY id"
 SQL_PENDIENTES = "SELECT COUNT(*) FROM mensajes WHERE enviado_en IS NULL"
 SERVIR_RAPIDO = {"MODO": "vivo", "FRECUENCIA_MIN": "0.001", "HORA_RESUMEN": "0", "REINTENTOS": "0"}
 MM_LLUVIA_FUERTE = 20.0
+# Una hora de resumen dentro del rango de la demo (T17–T22): a las 19:30 solo van 28 de las 40 alertas
+# del día (con "20" el ciclo de las 20:30 ya las tiene todas y no se ve un resumen parcial).
+HORA_RESUMEN_A_MEDIA_DEMO = "19"
+ALERTAS_DEL_DIA_DEMO = 40
 
 
 def _repetir_demo(escenario):
@@ -74,6 +78,18 @@ def test_repetir_envia_resumen_de_la_fecha(escenario, telegram):
     resumenes = escenario.eventos(escenario.log_repeticion, EVENTO_RESUMEN)
     assert [e["fecha"] for e in resumenes] == [FECHA_DEMO]
     assert textos_enviados(telegram)[-1].startswith(f"{MARCA_LLM} {FECHA_CORTA_DEMO}")
+
+
+def test_repetir_envia_un_solo_resumen_completo_aunque_pase_la_hora_del_resumen(escenario, gemini):
+    proceso = escenario.correr(
+        "repetir", "--desde", DESDE_DEMO, "--hasta", HASTA_DEMO, HORA_RESUMEN=HORA_RESUMEN_A_MEDIA_DEMO
+    )
+
+    assert proceso.returncode == SALIDA_OK, proceso.stderr
+    resumenes = escenario.eventos(escenario.log_repeticion, EVENTO_RESUMEN)
+    assert [e["fecha"] for e in resumenes] == [FECHA_DEMO]
+    pedidos = [d for d in map(datos_de, gemini.peticiones) if d["tipo"] == "resumen"]
+    assert [len(d["alertas"]) for d in pedidos] == [ALERTAS_DEL_DIA_DEMO]
 
 
 def test_e2e_alucina_y_corrige(escenario, gemini, telegram):

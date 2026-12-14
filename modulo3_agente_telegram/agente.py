@@ -6,6 +6,7 @@ Los mismos flujos y códigos de salida del Módulo 2, con los avisos redactados 
 """
 
 import argparse
+import dataclasses
 import sqlite3
 import sys
 from collections.abc import Callable, Iterator, Sequence
@@ -117,16 +118,22 @@ def fechas_del_rango(desde: datetime, hasta: datetime) -> Iterator[date]:
     return (date.fromordinal(dia) for dia in range(desde.toordinal(), hasta.toordinal() + 1))
 
 
+def _sin_gancho() -> None:
+    """Fin de ciclo que no hace nada."""
+
+
 def repetir(argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
     """Lo del Módulo 2 y, al final, el resumen de cada fecha del rango (spec §5).
 
     `alertas.repetir` arma el agente con la configuración de repetición; se guarda para el resumen.
+    El servicio va sin el resumen de fin de ciclo: pasada `HORA_RESUMEN` a media repetición mandaría
+    uno parcial, y el de la fecha ya no se repetiría al final.
     """
     construidos: list[Agente] = []
 
     def construir(config: Configuracion, reloj: Reloj | None = None) -> Servicio:
         construidos.append(fabrica(config, reloj))
-        return construidos[-1].servicio
+        return dataclasses.replace(construidos[-1].servicio, al_terminar_ciclo=_sin_gancho)
 
     codigo = alertas.repetir(fabrica.config, argumentos.desde, argumentos.hasta, construir)
     resumir = construidos[-1].resumir

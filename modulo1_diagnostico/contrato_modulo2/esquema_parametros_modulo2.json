@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rappi-reto/modulo1/esquema_parametros_modulo2.json",
+  "title": "Parámetros del Módulo 2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version_esquema", "categorias_ratio", "tramos_lluvia", "rango_normal_earnings",
+    "horas_pico", "niveles_pago", "efecto_lluvia_ratio", "desfase_recomendado_h",
+    "umbral_lluvia", "zonas", "efecto_pago_repartidores_pct"
+  ],
+  "properties": {
+    "version_esquema": {"const": "1.0.0"},
+    "categorias_ratio": {
+      "description": "Categorías del ratio pedidos por repartidor, de menor a mayor. `desde` y `hasta` son los cortes (`hasta` nulo = sin tope). Extremos: sobre_oferta < 0.5; holgura [0.5, 0.9); saludable [0.9, 1.2] (cerrado por ambos lados, como lo usa el diagnóstico); zona_de_riesgo (1.2, 1.8]; saturacion = ratio > 1.8 (estrictamente mayor) o 0 repartidores con pedidos.",
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "prefixItems": [
+        {"$ref": "#/$defs/categoria_ratio", "properties": {"categoria": {"const": "sobre_oferta"}}},
+        {"$ref": "#/$defs/categoria_ratio", "properties": {"categoria": {"const": "holgura"}}},
+        {"$ref": "#/$defs/categoria_ratio", "properties": {"categoria": {"const": "saludable"}}},
+        {"$ref": "#/$defs/categoria_ratio", "properties": {"categoria": {"const": "zona_de_riesgo"}}},
+        {"$ref": "#/$defs/categoria_ratio", "properties": {"categoria": {"const": "saturacion"}}}
+      ]
+    },
+    "tramos_lluvia": {
+      "description": "Tramos de precipitación en mm/h, cerrados por la derecha como los calcula el diagnóstico: seco = 0; ligera (0, 2.5]; moderada (2.5, 7.6]; fuerte > 7.6. `desde_mm_h` es el corte inferior y `hasta_mm_h` el superior (nulo = sin tope).",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "prefixItems": [
+        {"$ref": "#/$defs/tramo_lluvia", "properties": {"tramo": {"const": "seco"}}},
+        {"$ref": "#/$defs/tramo_lluvia", "properties": {"tramo": {"const": "ligera"}}},
+        {"$ref": "#/$defs/tramo_lluvia", "properties": {"tramo": {"const": "moderada"}}},
+        {"$ref": "#/$defs/tramo_lluvia", "properties": {"tramo": {"const": "fuerte"}}}
+      ]
+    },
+    "rango_normal_earnings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minimo_mxn", "mediana_mxn", "maximo_mxn", "n"],
+      "properties": {
+        "minimo_mxn": {"$ref": "#/$defs/mxn"},
+        "mediana_mxn": {"$ref": "#/$defs/mxn"},
+        "maximo_mxn": {"$ref": "#/$defs/mxn"},
+        "n": {"$ref": "#/$defs/conteo"}
+      }
+    },
+    "horas_pico": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/hora"}
+    },
+    "niveles_pago": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "prefixItems": [
+        {"$ref": "#/$defs/nivel_pago", "properties": {"nivel": {"const": "normal"}}},
+        {"$ref": "#/$defs/nivel_pago", "properties": {"nivel": {"const": "recargo"}}},
+        {"$ref": "#/$defs/nivel_pago", "properties": {"nivel": {"const": "alto"}}}
+      ]
+    },
+    "efecto_lluvia_ratio": {
+      "description": "Aumento del ratio frente a la misma zona-hora en seco, por tramo de lluvia (regresión con errores agrupados por fecha). `dias` son los días distintos del tramo; la muestra real son esos días porque la lluvia es la misma en toda la ciudad.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ligera", "moderada", "fuerte"],
+      "properties": {
+        "ligera": {"$ref": "#/$defs/estimacion"},
+        "moderada": {"$ref": "#/$defs/estimacion"},
+        "fuerte": {"$ref": "#/$defs/estimacion"}
+      }
+    },
+    "desfase_recomendado_h": {"type": "integer", "minimum": 0, "maximum": 3},
+    "umbral_lluvia": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tipo", "unico_mm_h"],
+      "properties": {
+        "tipo": {"enum": ["por_zona", "unico", "grupo_sensibilidad"]},
+        "unico_mm_h": {
+          "description": "Umbral de quiebre estimado con todas las zonas juntas y solo con pago normal. Se rellena siempre que sea estimable, aunque `tipo` no sea `unico`: el Módulo 2 debe usar el umbral que indica `tipo` (`por_zona`: `umbral_mm_h` de cada zona; `unico`: este valor; `grupo_sensibilidad`: umbral según el grupo de la zona). Nulo si no es estimable.",
+          "$ref": "#/$defs/estimacion_o_nula"
+        }
+      }
+    },
+    "zonas": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "minLength": 1,
+        "maxLength": 60,
+        "pattern": "^(?![\\s\\S]*[\\u0000-\\u001f\\u007f])[\\s\\S]+$"
+      },
+      "additionalProperties": {"$ref": "#/$defs/parametros_zona"}
+    },
+    "efecto_pago_repartidores_pct": {
+      "description": "Cambio porcentual de repartidores conectados frente al pago normal de la misma zona y hora, por nivel de pago (`recargo`, `alto`) y tramo de lluvia. Las celdas con pocos días o filas no traen IC ni `significativo`: se leen como tendencia.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recargo", "alto", "agrupado"],
+      "properties": {
+        "recargo": {"$ref": "#/$defs/estimaciones_por_tramo"},
+        "alto": {"$ref": "#/$defs/estimaciones_por_tramo"},
+        "agrupado": {
+          "description": "Mismo cambio porcentual por nivel de pago, pero con el modelo sin interacción: un solo valor promedio de todos los tramos de lluvia.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["recargo", "alto"],
+          "properties": {
+            "recargo": {"$ref": "#/$defs/estimacion"},
+            "alto": {"$ref": "#/$defs/estimacion"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "conteo": {"type": "integer", "minimum": 0},
+    "mxn": {"type": "number", "exclusiveMinimum": 0},
+    "mm_h": {"type": "number", "minimum": 0},
+    "mm_h_o_nulo": {"type": ["number", "null"], "minimum": 0},
+    "hora": {"type": "integer", "minimum": 0, "maximum": 23},
+    "clave_hora": {"enum": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"]},
+    "estimacion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["valor", "ic_inferior", "ic_superior", "n", "dias"],
+      "properties": {
+        "valor": {"type": "number"},
+        "ic_inferior": {"type": ["number", "null"]},
+        "ic_superior": {"type": ["number", "null"]},
+        "n": {"$ref": "#/$defs/conteo"},
+        "dias": {"$ref": "#/$defs/conteo"},
+        "significativo": {
+          "description": "Solo en los efectos con prueba propia: verdadero si el IC no cruza 0. Nulo cuando no aplica o la celda no tiene IC.",
+          "type": ["boolean", "null"]
+        }
+      }
+    },
+    "estimacion_o_nula": {
+      "anyOf": [{"$ref": "#/$defs/estimacion"}, {"type": "null"}]
+    },
+    "estimaciones_por_tramo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seco", "ligera", "moderada", "fuerte"],
+      "properties": {
+        "seco": {"$ref": "#/$defs/estimacion"},
+        "ligera": {"$ref": "#/$defs/estimacion"},
+        "moderada": {"$ref": "#/$defs/estimacion"},
+        "fuerte": {"$ref": "#/$defs/estimacion"}
+      }
+    },
+    "por_hora": {
+      "type": "object",
+      "minProperties": 24,
+      "maxProperties": 24,
+      "propertyNames": {"$ref": "#/$defs/clave_hora"}
+    },
+    "categoria_ratio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["categoria", "desde", "hasta"],
+      "properties": {
+        "categoria": {"enum": ["sobre_oferta", "holgura", "saludable", "zona_de_riesgo", "saturacion"]},
+        "desde": {"type": "number"},
+        "hasta": {"type": ["number", "null"]}
+      }
+    },
+    "tramo_lluvia": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tramo", "desde_mm_h", "hasta_mm_h"],
+      "properties": {
+        "tramo": {"enum": ["seco", "ligera", "moderada", "fuerte"]},
+        "desde_mm_h": {"$ref": "#/$defs/mm_h"},
+        "hasta_mm_h": {"$ref": "#/$defs/mm_h_o_nulo"}
+      }
+    },
+    "nivel_pago": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nivel", "desde_mxn", "hasta_mxn", "tipico_mxn", "n"],
+      "properties": {
+        "nivel": {"enum": ["normal", "recargo", "alto"]},
+        "desde_mxn": {"$ref": "#/$defs/mxn"},
+        "hasta_mxn": {"$ref": "#/$defs/mxn"},
+        "tipico_mxn": {"$ref": "#/$defs/mxn"},
+        "n": {"$ref": "#/$defs/conteo"}
+      }
+    },
+    "funcion_ratio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base_por_hora", "pendiente_por_mm_h"],
+      "properties": {
+        "base_por_hora": {
+          "description": "Ratio base de cada hora (0 a 23) del ajuste ratio ~ mm/h + hora de la zona. Se ajusta solo con las zona-horas de pago normal de la zona (con lluvia y sin ella), igual que `ratio_esperado`; las horas con pago extra no entran.",
+          "$ref": "#/$defs/por_hora",
+          "additionalProperties": {"type": "number"}
+        },
+        "pendiente_por_mm_h": {
+          "description": "Aumento del ratio por cada mm/h de lluvia en el ajuste de la zona, hecho solo con zona-horas de pago normal. `n` y `dias` son las filas y los días usados en el ajuste, aunque la pendiente la identifican solo los días con lluvia.",
+          "$ref": "#/$defs/estimacion"
+        }
+      }
+    },
+    "parametros_zona": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grupo_sensibilidad", "diferencia_vs_resto", "vulnerable", "umbral_mm_h",
+        "funcion_ratio", "ratio_esperado", "zonas_secundarias"
+      ],
+      "properties": {
+        "grupo_sensibilidad": {"enum": ["mas_sensible", "como_el_resto"]},
+        "diferencia_vs_resto": {"$ref": "#/$defs/estimacion"},
+        "vulnerable": {"type": "boolean"},
+        "umbral_mm_h": {
+          "description": "Lluvia (mm/h) a la que el ratio base de las horas pico de la zona llega al corte de saturación, con el ajuste de pago normal; nulo si no es estimable. `n` y `dias` son las filas y los días usados en el ajuste, aunque la pendiente la identifican solo los días con lluvia.",
+          "$ref": "#/$defs/estimacion_o_nula"
+        },
+        "funcion_ratio": {
+          "anyOf": [{"$ref": "#/$defs/funcion_ratio"}, {"type": "null"}]
+        },
+        "ratio_esperado": {
+          "description": "Ratio esperado por hora (0 a 23) y tramo de lluvia: mediana de la zona-hora en seco con pago normal más el efecto de la lluvia del tramo. Sin IC (`ic_inferior` e `ic_superior` nulos). `n` y `dias` son los de la celda base en seco con pago normal, no los días de lluvia en que descansa el efecto.",
+          "$ref": "#/$defs/por_hora",
+          "additionalProperties": {"$ref": "#/$defs/estimaciones_por_tramo"}
+        },
+        "zonas_secundarias": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

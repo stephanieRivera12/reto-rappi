@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Diagnóstico operacional · Rappi</title>
+<!--
+Maqueta del reporte (spec, apartado «Reporte»). Sin cifras: solo marcadores que rellena diagnostico.py.
+Con llaves (dólar, llave, clave|campo:formato, llave): valor de `hallazgos` con la sintaxis de `rellenar`, escapado para HTML.
+Sin llaves (dólar y nombre): HTML armado por el script (mini-series, figuras, conclusiones, resumen).
+-->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:#f4f5fb;color:#1f2340;font-size:14px;line-height:1.5}
+.side{position:fixed;inset:0 auto 0 0;width:230px;background:#1c2240;color:#c9cbe0;padding:22px 14px;overflow:auto}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:15px;margin:0 8px 26px}
+.logo{width:36px;height:36px;border-radius:10px;background:#6d4fe0;display:grid;place-items:center;font-size:18px}
+.side a{display:flex;gap:10px;align-items:center;color:#c9cbe0;text-decoration:none;padding:9px 10px;border-radius:10px;margin-bottom:3px;font-size:13.5px}
+.side a span{min-width:34px;font-size:11px;font-weight:700;color:#8f93c0}
+.side a:hover,.side a.on{background:#6d4fe0;color:#fff}.side a:hover span,.side a.on span{color:#fff}
+.side .sep{height:1px;background:#2c3360;margin:14px 6px}
+main{margin-left:230px;padding:26px 34px 60px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}
+h1{margin:0;font-size:27px;letter-spacing:-.02em}.sub{color:#71758f;margin-top:4px}
+.acts{display:flex;gap:10px}.pill{border:1px solid #e1e3ef;background:#fff;border-radius:12px;padding:9px 14px;color:#3a3e5c;font-weight:600}
+.mes{display:inline-block}.mes::first-letter{text-transform:uppercase}
+.btn{background:#6d4fe0;color:#fff;border:0;border-radius:12px;padding:10px 18px;font-weight:700;cursor:pointer;font-size:14px}
+.card{background:#fff;border:1px solid #e9eaf3;border-radius:18px;box-shadow:0 1px 2px rgba(20,24,60,.04),0 8px 24px rgba(20,24,60,.04)}
+.sec-t{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8a8ea8;margin:4px 0 8px}
+.base{display:grid;grid-template-columns:1fr 1.3fr 1.3fr;margin-bottom:18px;background:#fbfbfe}
+.b-item{padding:14px 20px}.b-item+.b-item{border-left:1px solid #eceef6}.b-t{color:#71758f;font-weight:600;font-size:12.5px}
+.b-v{font-size:21px;font-weight:800;margin:3px 0 6px;letter-spacing:-.01em}.b-v small{font-size:12.5px;font-weight:600;color:#8a8ea8}
+.dia{display:grid;grid-template-columns:repeat(24,1fr);gap:2px}.dia i{height:14px;border-radius:3px;background:#e6e8f2}.dia i.on{background:#6d4fe0}
+.dia-l{display:flex;justify-content:space-between;font-size:11px;color:#9a9db5;margin-top:4px}
+.rango{position:relative;height:14px;border-radius:7px;background:#e6e8f2}.r-bar{position:absolute;top:0;bottom:0;background:#2aa79b;border-radius:7px}
+.r-med{position:absolute;top:-3px;width:3px;height:20px;background:#1c2240;border-radius:2px;transform:translateX(-50%)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}
+.kpi{padding:16px 18px;color:var(--c)}.kpi-top{display:flex;gap:10px;align-items:center;color:#4a4e6b;font-weight:600}
+.k-sat{--c:#6d4fe0;--c-suave:#6d4fe01a}.k-pico{--c:#2aa79b;--c-suave:#2aa79b1a}.k-mxn{--c:#e0a23b;--c-suave:#e0a23b1a}.k-lluvia{--c:#3f7fd9;--c-suave:#3f7fd91a}
+.kpi-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:800;color:var(--c);background:var(--c-suave)}
+.kpi-mid{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-top:10px}
+.kpi-v{font-size:27px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;color:#1f2340}
+.kpi-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.chip{border-radius:8px;padding:2px 8px;font-weight:700;font-size:12px;color:var(--c);background:var(--c-suave)}.muted{color:#8a8ea8;font-size:12px}
+.spark{width:120px;height:44px;flex:none}.spark stop{stop-color:currentColor}.spark .s-arriba{stop-opacity:.28}.spark .s-abajo{stop-opacity:0}
+.spark polyline{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-bottom:18px}
+.resumen,.lim,.m2{padding:20px 24px}.resumen h2,.lim h2,.m2 h2{margin:0 0 10px;font-size:17px}
+.resumen p{margin:0 0 9px}.lim ul{margin:0;padding-left:18px}.lim li{margin-bottom:6px}
+table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #eef0f6;vertical-align:top}td:first-child{color:#71758f;width:42%}
+.hallazgo{padding:20px 24px;margin-bottom:18px}.h-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.h-head h2{margin:4px 0 0;font-size:19px}.tag{font-size:11px;font-weight:800;color:#6d4fe0;background:#efebff;border-radius:6px;padding:2px 7px}
+.verd{border-radius:999px;padding:5px 12px;font-weight:700;font-size:12.5px;white-space:nowrap}.ok{background:#e3f6ee;color:#178a5b}.no{background:#fde8e8;color:#b83a3a}.tend{background:#fff3dc;color:#a46b07}
+.lead{font-size:14.5px;color:#2b2f4d}.fig{margin:14px 0;background:#fafbfe;border:1px solid #eef0f6;border-radius:14px;padding:10px;text-align:center}.fig img{max-width:100%;height:auto}
+details{margin-top:6px}summary{cursor:pointer;color:#6d4fe0;font-weight:700}details p{color:#3a3e5c}
+code{background:#f1f2f8;padding:1px 5px;border-radius:5px}
+/* Pantallas angostas (solo pantalla; la impresión tiene su propia hoja): las tarjetas pasan a 2 columnas y luego a 1, sin desbordarse */
+@media screen and (max-width:1500px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (max-width:1100px){.side{display:none}main{margin-left:0;padding:20px 18px 48px}.grid2,.base{grid-template-columns:minmax(0,1fr)}.b-item+.b-item{border-left:0;border-top:1px solid #eceef6}}
+@media screen and (max-width:640px){.kpis{grid-template-columns:minmax(0,1fr)}.top{flex-direction:column;gap:12px}.kpi-v{white-space:normal}.spark{width:90px}}
+@page{size:A4;margin:10mm}
+@media print{
+.side,.acts{display:none}main{margin:0;padding:0}body{background:#fff;font-size:10.5px;line-height:1.4}
+.card{box-shadow:none}h1{font-size:20px}.top{margin-bottom:10px}
+.base,.kpis,.grid2{margin-bottom:10px}.b-item{padding:8px 12px}.b-v{font-size:16px}
+.kpis{gap:8px}.kpi{padding:10px 12px}.kpi-v{font-size:19px}.spark{width:80px;height:32px}
+.resumen,.lim,.m2,.hallazgo{padding:12px 16px}.resumen p{margin:0 0 6px}
+#resumen-pag{break-after:page}.hallazgo,.m2,.kpi,.base{break-inside:avoid}
+details>summary{display:none}
+}
+</style>
+</head>
+<body>
+<aside class="side">
+<div class="brand"><div class="logo">◆</div>Diagnóstico<br>operacional</div>
+<a href="#resumen" class="on"><span>▦</span>Resumen</a>
+<div class="sep"></div>
+<a href="#e0"><span>Etapa 0</span>Calidad y línea base</a>
+<a href="#p1"><span>P1</span>Saturación</a>
+<a href="#ha"><span>H-A</span>Estructura de zonas</a>
+<a href="#p2"><span>P2</span>Lluvia</a>
+<a href="#p3"><span>P3</span>Zonas vulnerables</a>
+<a href="#p4"><span>P4</span>Earnings</a>
+<a href="#p5"><span>P5</span>Pago y repartidores</a>
+<div class="sep"></div>
+<a href="#m2"><span>⇢</span>Datos para el Módulo 2</a>
+</aside>
+<main>
+<div class="top">
+<div><h1>Diagnóstico operacional</h1>
+<div class="sub">Oferta y demanda de repartidores · ${E0.zonas} zonas · ${E0.dias} días (${P4.mes}) · ${E0.filas:,} zona-horas · generado el ${reporte.fecha_generacion}</div></div>
+<div class="acts"><span class="pill">▦ <span class="mes">${P4.mes}</span></span><button class="btn" onclick="window.print()">⇩ Exportar PDF</button></div>
+</div>
+
+<div id="resumen-pag">
+<div class="sec-t" id="resumen">Línea base</div>
+<div class="card base" id="linea-base">
+<div class="b-item" id="base-datos"><div class="b-t">Datos analizados</div>
+<div class="b-v">${E0.filas:,} <small>zona-horas</small></div>
+<div class="muted">${E0.zonas} zonas · ${E0.dias} días · ${P4.mes}</div></div>
+<div class="b-item" id="base-pico"><div class="b-t">Horas pico</div>
+<div class="b-v">${E0.n_horas_pico} <small>de ${reporte.n_horas_dia} h</small></div>
+<div class="dia">$celdas_horas_pico</div>
+<div class="dia-l"><span>${reporte.hora_inicial} h</span><span>${E0.horas_pico} h</span><span>${reporte.hora_final} h</span></div></div>
+<div class="b-item" id="base-pago"><div class="b-t">Pago normal (estimado del Excel)</div>
+<div class="b-v">${E0.rango_normal.minimo:.1f} – ${E0.rango_normal.maximo:.1f} <small>MXN · mediana ${E0.rango_normal.mediana:.1f}</small></div>
+<div class="rango"><span class="r-bar" style="left:${reporte.rango.pos_minimo:.1f}%;width:${reporte.rango.ancho:.1f}%"></span><span class="r-med" style="left:${reporte.rango.pos_mediana:.1f}%"></span></div>
+<div class="dia-l"><span>${reporte.escala_earnings.minimo:g} MXN</span><span>niveles Recargo y Alto: ${E0.nivel.recargo.desde:g}+ MXN</span><span>${reporte.escala_earnings.maximo:g}</span></div></div>
+</div>
+
+<div class="sec-t">Indicadores del problema</div>
+<div class="kpis">
+<div class="card kpi k-sat" id="kpi-saturadas"><div class="kpi-top"><span class="kpi-ic">▲</span><span class="kpi-t">Zona-horas saturadas</span></div>
+<div class="kpi-mid"><div><div class="kpi-v">${P1.zh_saturadas:,}</div>
+<div class="kpi-sub"><span class="chip">${P1.pct_saturadas:.1%} del mes</span><span class="muted">${P1.pedidos_saturados:,} pedidos afectados</span></div></div>$miniserie_saturadas</div></div>
+<div class="card kpi k-pico" id="kpi-pico"><div class="kpi-top"><span class="kpi-ic">◷</span><span class="kpi-t">Saturación en hora pico</span></div>
+<div class="kpi-mid"><div><div class="kpi-v">${P1.pct_saturadas_en_hora_pico:.0%}</div>
+<div class="kpi-sub"><span class="chip">${E0.n_horas_pico} h del día</span><span class="muted">en ${P1.dias_con_saturacion} de ${E0.dias} días</span></div></div>$miniserie_pico</div></div>
+<div class="card kpi k-mxn" id="kpi-mxn"><div class="kpi-top"><span class="kpi-ic">$$</span><span class="kpi-t">Pago extra ineficiente</span></div>
+<div class="kpi-mid"><div><div class="kpi-v">${P4.mxn_ineficiente:,.0f} MXN</div>
+<div class="kpi-sub"><span class="chip">${P4.pct_ineficiente:.0%} del extra</span><span class="muted">de ${P4.mxn_extra_total:,.0f} MXN</span></div></div>$miniserie_mxn</div></div>
+<div class="card kpi k-lluvia" id="kpi-lluvia"><div class="kpi-top"><span class="kpi-ic">☂</span><span class="kpi-t">Efecto de la lluvia fuerte</span></div>
+<div class="kpi-mid"><div><div class="kpi-v">${P2.efecto_lluvia.fuerte:+.2f}</div>
+<div class="kpi-sub"><span class="chip">IC ${P2.efecto_lluvia.fuerte|ic:+.2f}</span><span class="muted">en el ratio pedidos/repartidor</span></div></div>$miniserie_lluvia</div></div>
+</div>
+
+<div class="grid2">
+<div class="card resumen" id="resumen-hallazgos"><h2>Resumen de hallazgos</h2>$resumen</div>
+<div><div class="card lim" id="limitaciones"><h2>Limitaciones</h2><ul>$limitaciones</ul></div></div>
+</div>
+</div>
+
+<section id="e0" class="card hallazgo"><div class="h-head"><div><span class="tag">Etapa 0</span><h2>¿Los datos son utilizables y cuál es el pago normal?</h2></div><span class="verd ok">Datos válidos</span></div>
+<p class="lead">$principal_e0</p>$figuras_e0<details><summary>Detalle y controles</summary>$detalle_e0</details></section>
+
+<section id="p1" class="card hallazgo"><div class="h-head"><div><span class="tag">P1</span><h2>¿Cuándo y dónde se satura la operación?</h2></div>$veredicto_p1</div>
+<p class="lead">$principal_p1</p>$figuras_p1<details><summary>Detalle y controles</summary>$detalle_p1</details></section>
+
+<section id="ha" class="card hallazgo"><div class="h-head"><div><span class="tag">H-A</span><h2>¿Hay zonas con ratio alto incluso sin lluvia?</h2></div>$veredicto_ha</div>
+<p class="lead">$principal_ha</p>$figuras_ha<details><summary>Detalle y controles</summary>$detalle_ha</details></section>
+
+<section id="p2" class="card hallazgo"><div class="h-head"><div><span class="tag">P2</span><h2>¿La lluvia explica la saturación y por qué?</h2></div>$veredicto_p2</div>
+<p class="lead">$principal_p2</p>$figuras_p2<details><summary>Detalle y controles</summary>$detalle_p2</details></section>
+
+<section id="p3" class="card hallazgo"><div class="h-head"><div><span class="tag">P3</span><h2>¿Qué zonas sufren más con la lluvia?</h2></div>$veredicto_p3</div>
+<p class="lead">$principal_p3</p>$figuras_p3<details><summary>Detalle y controles</summary>$detalle_p3</details></section>
+
+<section id="p4" class="card hallazgo"><div class="h-head"><div><span class="tag">P4</span><h2>¿El pago extra está bien calibrado?</h2></div>$veredicto_p4</div>
+<p class="lead">$principal_p4</p>$figuras_p4<details><summary>Detalle y controles</summary>$detalle_p4</details></section>
+
+<section id="p5" class="card hallazgo"><div class="h-head"><div><span class="tag">P5</span><h2>¿Cuántos repartidores atrae el pago extra?</h2></div>$veredicto_p5</div>
+<p class="lead">$principal_p5</p>$figuras_p5<details><summary>Detalle y controles</summary>$detalle_p5</details></section>
+
+<section id="m2" class="card m2"><h2>Valores para el módulo siguiente</h2>
+<table>
+<tr><td>Rango normal de earnings (estimado)</td><td>${E0.rango_normal.minimo:g} – ${E0.rango_normal.mediana:g} – ${E0.rango_normal.maximo:g} MXN (n = ${E0.rango_normal.n:,})</td></tr>
+<tr><td>Niveles de pago (MXN)</td><td>Normal ${E0.nivel.normal.desde:g}–${E0.nivel.normal.hasta:g} · Recargo ${E0.nivel.recargo.desde:g}–${E0.nivel.recargo.hasta:g} · Alto ${E0.nivel.alto.desde:g}–${E0.nivel.alto.hasta:g}</td></tr>
+<tr><td>Horas pico</td><td>${E0.horas_pico} h</td></tr>
+<tr><td>Efecto de la lluvia en el ratio</td><td>ligera ${P2.efecto_lluvia.ligera:+.2f} · moderada ${P2.efecto_lluvia.moderada:+.2f} · fuerte ${P2.efecto_lluvia.fuerte:+.2f}</td></tr>
+<tr><td>Repartidores extra por nivel de pago</td><td>Recargo ${P5.efecto_rt_pct_agrupado.recargo:+.0f} % (IC ${P5.efecto_rt_pct_agrupado.recargo|ic:+.0f}) · Alto ${P5.efecto_rt_pct_agrupado.alto:+.0f} % (IC ${P5.efecto_rt_pct_agrupado.alto|ic:+.0f})</td></tr>
+<tr><td>Desfase recomendado</td><td>${P2.desfase_recomendado_h} h</td></tr>
+<tr><td>Umbral de lluvia</td><td>${reporte.tipo_umbral} (estimable en ${P3.n_umbral_estimable} de ${E0.zonas} zonas)</td></tr>
+<tr><td>Zonas más sensibles</td><td>${P3.zonas_sensibles}</td></tr>
+<tr><td>Ratios esperados</td><td>${P3.n_celdas_ratio_esperado:,} (por zona, hora y tramo de lluvia)</td></tr>
+</table>
+<p class="muted">Archivo: ${cierre.archivo_json}</p></section>
+</main>
+<script>
+/* Al imprimir se abren los «Detalle y controles» cerrados (el navegador no pinta el contenido de un details cerrado) y después se vuelven a cerrar */
+(function () {
+  var cerrados = [];
+  addEventListener("beforeprint", function () {
+    cerrados = Array.prototype.filter.call(document.querySelectorAll("details"), function (d) { return !d.open; });
+    cerrados.forEach(function (d) { d.open = true; });
+  });
+  addEventListener("afterprint", function () {
+    cerrados.forEach(function (d) { d.open = false; });
+    cerrados = [];
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+[project]
+name = "rappi-reto"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = [
+    "jsonschema>=4.26",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "openpyxl>=3.1.5",
+    "pandas>=3.1.2",
+    "scipy>=1.18.1",
+    "seaborn>=0.13.2",
+    "statsmodels>=0.15.0",
+]
+
+[dependency-groups]
+dev = [
+    "pip-audit",
+    "pytest>=9.2.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["modulo1_diagnostico"]
+testpaths = ["modulo1_diagnostico/tests"]
+markers = ["e2e: ejecuta el análisis completo sobre el Excel real"]
+addopts = "-m 'not e2e'"

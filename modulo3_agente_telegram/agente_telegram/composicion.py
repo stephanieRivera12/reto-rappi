@@ -4,6 +4,7 @@ import dataclasses
 import logging
 import sys
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from agente_telegram.adaptadores.bitacora_jsonl import BitacoraJsonl
@@ -33,11 +34,12 @@ from agente_telegram.puertos import BitacoraAgente, CanalMensajeria, FuenteImpac
 from motor_alertas.adaptadores.configuracion import Configuracion
 from motor_alertas.adaptadores.open_meteo import AjustesOpenMeteo
 from motor_alertas.adaptadores.reloj import PausaSistema
+from motor_alertas.adaptadores.sqlite.bandeja import SqliteBandejaSalida
 from motor_alertas.adaptadores.sqlite.referencia import SqliteReferencia
 from motor_alertas.aplicacion.preparar_base import PrepararBase
 from motor_alertas.composicion import Servicio, configurar_logging, construir_servicio, reloj_por_defecto
 from motor_alertas.dominio.tipos import Modo, ResumenPreparacion
-from motor_alertas.puertos import Reloj
+from motor_alertas.puertos import BandejaSalida, Reloj
 
 CARPETA_PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
 TIEMPO_ESPERA_TELEGRAM_S = Segundos(10)
@@ -46,6 +48,9 @@ TIEMPO_ESPERA_TELEGRAM_S = Segundos(10)
 # resuelve con la plantilla. Solo sus errores llegan a la salida.
 BIBLIOTECAS_RUIDOSAS = ("httpx2", "httpx", "langchain_google_genai", "langchain_core", "google_genai")
 NIVEL_BIBLIOTECAS = logging.ERROR
+# La bandeja del Módulo 2 reserva lo que entrega; una reserva ya caducada solo lee, sin quitarle los
+# avisos al siguiente proceso que despache.
+RESERVA_SOLO_LECTURA = timedelta(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +62,7 @@ class Agente:
     preparar: PrepararAgente
     redactor: RedactorMensaje
     canal: CanalMensajeria
+    pendientes: BandejaSalida
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,7 +186,8 @@ def construir_agente(
         preparar=_PrepararConAgente(motor.preparar, preparar),
         al_terminar_ciclo=resumir.si_toca,
     )
-    return Agente(servicio, resumir, preparar, redactor, canal)
+    pendientes = SqliteBandejaSalida(ruta_bd, RESERVA_SOLO_LECTURA)
+    return Agente(servicio, resumir, preparar, redactor, canal, pendientes)
 
 
 def configurar_logging_agente(config: Configuracion) -> None:

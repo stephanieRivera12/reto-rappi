@@ -46,6 +46,7 @@ SQL_INTENTOS = "SELECT intento FROM alucinaciones ORDER BY id"
 SQL_PENDIENTES = "SELECT COUNT(*) FROM mensajes WHERE enviado_en IS NULL"
 SERVIR_RAPIDO = {"MODO": "vivo", "FRECUENCIA_MIN": "0.001", "HORA_RESUMEN": "0", "REINTENTOS": "0"}
 MM_LLUVIA_FUERTE = 20.0
+PLANTILLA_PENDIENTES = "{n} avisos pendientes de publicar"
 # Una hora de resumen dentro del rango de la demo (T17–T22): a las 19:30 solo van 28 de las 40 alertas
 # del día (con "20" el ciclo de las 20:30 ya las tiene todas y no se ve un resumen parcial).
 HORA_RESUMEN_A_MEDIA_DEMO = "19"
@@ -139,9 +140,25 @@ def test_e2e_telegram_caido_deja_pendiente_y_reenvia(escenario, telegram):
 
     assert "Traceback" not in caido.stderr
     assert pendientes > 0
+    assert caido.returncode == SALIDA_OK
+    assert caido.stderr.splitlines()[-1] == PLANTILLA_PENDIENTES.format(n=pendientes)
     assert repuesto.returncode == SALIDA_OK, repuesto.stderr
+    assert "pendientes" not in repuesto.stderr
     assert telegram.llamadas > intentos_caido
     assert escenario.consultar(escenario.bd_repeticion, SQL_PENDIENTES) == [(0,)]
+
+
+def test_servir_con_telegram_caido_avisa_los_pendientes(escenario, telegram):
+    que_falle(telegram)
+    with servidor_http_local() as clima:
+        que_llueva(clima, ExcelZonas(RUTA_EXCEL_REAL).leer(), MM_LLUVIA_FUERTE)
+
+        proceso = escenario.correr("servir", "--ciclos", "1", OPEN_METEO_URL=clima.url, **SERVIR_RAPIDO)
+
+    pendientes = escenario.consultar(escenario.bd, SQL_PENDIENTES)[0][0]
+    assert pendientes > 0
+    assert proceso.returncode == SALIDA_OK
+    assert proceso.stderr.splitlines()[-1] == PLANTILLA_PENDIENTES.format(n=pendientes)
 
 
 def test_revisar_en_repeticion_publica(escenario, telegram):

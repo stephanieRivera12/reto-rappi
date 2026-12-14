@@ -74,6 +74,7 @@ PLANTILLA_OK_MODELO = "{servicio}: ok ({modelo})"
 PLANTILLA_FALLO = "{servicio}: falló ({motivo})"
 NOMBRE_GEMINI = "Gemini"
 PLANTILLA_RESUMEN_YA_ENVIADO = "el resumen del {fecha} ya se envió"
+PLANTILLA_PENDIENTES = "{n} avisos pendientes de publicar"
 ConstruirAgente = Callable[[Configuracion, ConfiguracionAgente, Reloj | None], Agente]
 
 
@@ -110,17 +111,29 @@ class _Fabrica:
     def __call__(self, config: Configuracion, reloj: Reloj | None = None) -> Agente:
         return self.construir(config, self.config_agente, reloj)
 
+
+def _sin_gancho() -> None:
+    """Fin de ciclo que no hace nada."""
+
+
+@dataclass(slots=True)
+class _Recordar:
+    """Arma el agente para un flujo del Módulo 2 y lo guarda para usarlo cuando el flujo termina."""
+
+    fabrica: _Fabrica
+    ultimo: Agente | None = None
+
     def servicio(self, config: Configuracion, reloj: Reloj | None = None) -> Servicio:
         """La firma que esperan los flujos del Módulo 2 (`alertas.servir/revisar/repetir`)."""
-        return self(config, reloj).servicio
+        self.ultimo = self.fabrica(config, reloj)
+        return self.ultimo.servicio
+
+    def servicio_sin_gancho(self, config: Configuracion, reloj: Reloj | None = None) -> Servicio:
+        return dataclasses.replace(self.servicio(config, reloj), al_terminar_ciclo=_sin_gancho)
 
 
 def fechas_del_rango(desde: datetime, hasta: datetime) -> Iterator[date]:
     return (date.fromordinal(dia) for dia in range(desde.toordinal(), hasta.toordinal() + 1))
-
-
-def _sin_gancho() -> None:
-    """Fin de ciclo que no hace nada."""
 
 
 def repetir(argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
@@ -130,16 +143,24 @@ def repetir(argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
     El servicio va sin el resumen de fin de ciclo: pasada `HORA_RESUMEN` a media repetición mandaría
     uno parcial, y el de la fecha ya no se repetiría al final.
     """
-    construidos: list[Agente] = []
-
-    def construir(config: Configuracion, reloj: Reloj | None = None) -> Servicio:
-        construidos.append(fabrica(config, reloj))
-        return dataclasses.replace(construidos[-1].servicio, al_terminar_ciclo=_sin_gancho)
-
-    codigo = alertas.repetir(fabrica.config, argumentos.desde, argumentos.hasta, construir)
-    resumir = construidos[-1].resumir
+    recordar = _Recordar(fabrica)
+    codigo = alertas.repetir(fabrica.config, argumentos.desde, argumentos.hasta, recordar.servicio_sin_gancho)
+    resumir = recordar.ultimo.resumir
     for fecha in fechas_del_rango(argumentos.desde, argumentos.hasta):
         resumir.enviar(fecha)
+    return codigo
+
+
+def _avisando_pendientes(flujo: Callable[[alertas.ConstruirServicio], int], fabrica: _Fabrica) -> int:
+    """Corre un flujo del Módulo 2 y, si el canal dejó avisos sin publicar, lo dice en stderr.
+
+    El código de salida no cambia: el grupo queda en la bandeja y se reenvía en el siguiente ciclo.
+    """
+    recordar = _Recordar(fabrica)
+    codigo = flujo(recordar.servicio)
+    pendientes = sum(len(grupo.avisos) for grupo in recordar.ultimo.pendientes.pendientes())
+    if pendientes:
+        print(PLANTILLA_PENDIENTES.format(n=pendientes), file=sys.stderr)
     return codigo
 
 
@@ -198,8 +219,10 @@ def _ejecutar(argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
     config = fabrica.config
     configurar_logging_agente(config)
     comandos = {
-        COMANDO_SERVIR: lambda: alertas.servir(config, argumentos.ciclos, fabrica.servicio),
-        COMANDO_REVISAR: lambda: alertas.revisar(config, fabrica.servicio),
+        COMANDO_SERVIR: lambda: _avisando_pendientes(
+            lambda construir: alertas.servir(config, argumentos.ciclos, construir), fabrica
+        ),
+        COMANDO_REVISAR: lambda: _avisando_pendientes(lambda construir: alertas.revisar(config, construir), fabrica),
         COMANDO_REPETIR: lambda: repetir(argumentos, fabrica),
         COMANDO_RESUMEN: lambda: resumen(argumentos.fecha, fabrica),
         COMANDO_PROBAR: lambda: probar(fabrica),

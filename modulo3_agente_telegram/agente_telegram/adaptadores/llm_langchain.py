@@ -33,14 +33,24 @@ SEPARADOR_PROMPTS = "\n\n"
 CODIFICACION = "utf-8"
 VARIABLE_DATOS = "datos"
 CLAVE_CORRECCION = "correccion"
+CLAVE_FALTAN = "faltan"
+CLAVE_SOBRAN = "sobran"
+ROL_SISTEMA = "system"
+ROL_HUMANO = "human"
+TOKENS_ENTRADA = "input_tokens"
+TOKENS_SALIDA = "output_tokens"
 SIN_TOKENS = 0
+RAZON_DE_FIN = "finish_reason"
+RETROALIMENTACION_PROMPT = "prompt_feedback"
+RAZON_DE_BLOQUEO = "block_reason"
+SIN_CANDIDATOS = "sin candidatos"
 TEMPERATURA = 0.2
 MAX_TOKENS_SALIDA = 1024
 # En google-genai `attempts=1` es solo la petición inicial; el backoff lo hace `ConReintentos`.
 UN_SOLO_INTENTO = 1
 # "minimal" es el nivel más bajo de `thinking_level` (Gemini 3+); `thinking_budget` es el de Gemini 2.5.
 RAZONAMIENTO_MINIMO = "minimal"
-ESTADO_CUOTA = 429
+ESTADOS_TRANSITORIOS = frozenset({408, 429})
 ESTADO_MINIMO_SERVIDOR = 500
 # google-genai deja salir los errores de su cliente httpx2 (tiempo agotado, conexión) sin envolver.
 ERRORES_RED = httpx2.TransportError
@@ -85,7 +95,7 @@ def construir_cadenas(
     """Por tipo: sistema fijo + humano con el JSON (`{datos}`), encadenados al modelo."""
     return {
         tipo: ChatPromptTemplate.from_messages(
-            [("system", texto), ("human", "{" + VARIABLE_DATOS + "}")]
+            [(ROL_SISTEMA, texto), (ROL_HUMANO, "{" + VARIABLE_DATOS + "}")]
         )
         | modelo
         for tipo, texto in prompts.items()
@@ -126,25 +136,32 @@ class RedactorLangChain:
         return Redaccion(
             texto=TextoMensaje(texto),
             modelo=self._modelo,
-            tokens_entrada=uso.get("input_tokens", SIN_TOKENS),
-            tokens_salida=uso.get("output_tokens", SIN_TOKENS),
+            tokens_entrada=uso.get(TOKENS_ENTRADA, SIN_TOKENS),
+            tokens_salida=uso.get(TOKENS_SALIDA, SIN_TOKENS),
         )
 
 
 def _invocar(cadena: Runnable, entrada: Mapping[str, str]) -> AIMessage:
-    """Una llamada; traduce los errores de Gemini a transitorios o definitivos con motivos sin secretos."""
+    """Una llamada; traduce los errores a transitorios o definitivos con motivos sin secretos.
+
+    Los motivos nunca llevan el mensaje original: puede traer el cuerpo de la respuesta.
+    """
     try:
         return cadena.invoke(entrada)
     except ERRORES_RED as error:
         raise ErrorTransitorio(f"error de red o tiempo agotado: {type(error).__name__}") from error
     except ERRORES_GEMINI as error:
         raise _error_api(_codigo_api(error)) from error
+    except Exception as error:  # p. ej. un 200 con HTML de un proxy: se publica la plantilla
+        raise RedaccionFallida(f"respuesta inválida: {type(error).__name__}") from error
 
 
 def _error_api(codigo: int | None) -> Exception:
-    """429 y 5xx se reintentan; 4xx o un error sin código, no."""
+    """408, 429 y 5xx se reintentan; los demás 4xx o un error sin código, no."""
     motivo = f"error de la API de Gemini: {codigo}"
-    transitorio = codigo is not None and (codigo == ESTADO_CUOTA or codigo >= ESTADO_MINIMO_SERVIDOR)
+    transitorio = codigo is not None and (
+        codigo in ESTADOS_TRANSITORIOS or codigo >= ESTADO_MINIMO_SERVIDOR
+    )
     return ErrorTransitorio(motivo) if transitorio else RedaccionFallida(motivo)
 
 
@@ -158,10 +175,10 @@ def _codigo_api(error: BaseException | None) -> int | None:
 
 
 def _razon_de_fin(mensaje: AIMessage) -> str:
-    """Por qué no hubo texto: `finishReason` del candidato o `blockReason` del prompt."""
+    """Por qué no hubo texto: `finishReason` del candidato, `blockReason` del prompt o ningún candidato."""
     metadatos = mensaje.response_metadata
-    bloqueo = (metadatos.get("prompt_feedback") or {}).get("block_reason")
-    return str(metadatos.get("finish_reason") or bloqueo)
+    bloqueo = (metadatos.get(RETROALIMENTACION_PROMPT) or {}).get(RAZON_DE_BLOQUEO)
+    return str(metadatos.get(RAZON_DE_FIN) or bloqueo or SIN_CANDIDATOS)
 
 
 def _serializar(solicitud: SolicitudRedaccion) -> str:
@@ -173,4 +190,4 @@ def _serializar(solicitud: SolicitudRedaccion) -> str:
 def _correccion(correccion: Correccion | None) -> dict[str, list[str]] | None:
     if correccion is None:
         return None
-    return {"faltan": list(correccion.faltan), "sobran": list(correccion.sobran)}
+    return {CLAVE_FALTAN: list(correccion.faltan), CLAVE_SOBRAN: list(correccion.sobran)}

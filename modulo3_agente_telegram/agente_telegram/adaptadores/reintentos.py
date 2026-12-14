@@ -10,6 +10,10 @@ from agente_telegram.puertos import BitacoraAgente
 from motor_alertas.puertos import Pausa, Reloj
 
 EVENTO_REINTENTO = "reintento"
+CAMPO_SERVICIO = "servicio"
+CAMPO_INTENTO = "intento"
+CAMPO_ESPERA_S = "espera_s"
+CAMPO_MOTIVO = "motivo"
 SEGUNDOS_POR_MINUTO = 60
 SIN_ESPERA_MINIMA = Segundos(0)
 
@@ -65,10 +69,10 @@ class ConReintentos:
 
     def _anotar(self, intento: int, espera: Segundos, error: ErrorTransitorio) -> None:
         detalle = {
-            "servicio": self._servicio.value,
-            "intento": intento + 1,  # el intento que falló, contando desde 1
-            "espera_s": espera,
-            "motivo": str(error),
+            CAMPO_SERVICIO: self._servicio.value,
+            CAMPO_INTENTO: intento + 1,  # el intento que falló, contando desde 1
+            CAMPO_ESPERA_S: espera,
+            CAMPO_MOTIVO: str(error),
         }
         self._entorno.bitacora.anotar(
             EventoAgente(EVENTO_REINTENTO, self._entorno.reloj.ahora(), detalle)

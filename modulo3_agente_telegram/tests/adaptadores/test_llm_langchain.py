@@ -160,9 +160,10 @@ def _serializar_esperado() -> str:
     return json.dumps({**DATOS_ALERTA, "correccion": None}, ensure_ascii=False)
 
 
-def test_redactor_429_reintenta_y_luego_acierta():
+@pytest.mark.parametrize("estado", [429, 408])
+def test_redactor_429_reintenta_y_luego_acierta(estado):
     with servidor_http_local() as servidor:
-        servidor.programar(_error_api(429), respuesta_json(RESPUESTA_GEMINI))
+        servidor.programar(_error_api(estado), respuesta_json(RESPUESTA_GEMINI))
         redactor, bitacora = _redactor_gemini(servidor)
 
         redaccion = redactor.redactar(_solicitud())
@@ -253,6 +254,32 @@ def test_redactor_texto_vacio_lanza():
             redactor.redactar(_solicitud())
 
     assert servidor.llamadas == 1
+
+
+@pytest.mark.parametrize("respuesta", [{"candidates": []}, {}], ids=["candidatos_vacios", "objeto_vacio"])
+def test_redactor_sin_candidatos_lanza(respuesta):
+    with servidor_http_local() as servidor:
+        servidor.programar(respuesta_json(respuesta))
+        redactor, _ = _redactor_gemini(servidor)
+
+        with pytest.raises(RedaccionFallida, match="sin candidatos"):
+            redactor.redactar(_solicitud())
+
+    assert servidor.llamadas == 1
+
+
+def test_redactor_respuesta_no_json_lanza_redaccion_fallida():
+    pagina = b"<html>proxy caido " + CLAVE.encode() + b"</html>"
+    with servidor_http_local() as servidor:
+        servidor.programar(RespuestaProgramada(cuerpo=pagina))
+        redactor, bitacora = _redactor_gemini(servidor)
+
+        with pytest.raises(RedaccionFallida, match="respuesta inválida") as error:
+            redactor.redactar(_solicitud())
+
+    assert servidor.llamadas == 1
+    assert bitacora.eventos == []
+    assert CLAVE not in str(error.value) + repr(error.value)
 
 
 @pytest.mark.parametrize("estado", [429, 500, 403])

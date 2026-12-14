@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.15"
 dependencies = [
     "jsonschema>=4.26",
+    "langchain-core>=1.9.4",
+    "langchain-google-genai>=4.6.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
     "openpyxl>=3.1.5",
@@ -25,8 +27,8 @@ dev = [
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["modulo1_diagnostico", "modulo2_motor_alertas"]
-testpaths = ["modulo1_diagnostico/tests", "modulo2_motor_alertas/tests"]
+pythonpath = ["modulo1_diagnostico", "modulo2_motor_alertas", "modulo3_agente_telegram"]
+testpaths = ["modulo1_diagnostico/tests", "modulo2_motor_alertas/tests", "modulo3_agente_telegram/tests"]
 markers = [
     "e2e: ejecuta el análisis completo sobre el Excel real",
     "red: llama al Open-Meteo real",

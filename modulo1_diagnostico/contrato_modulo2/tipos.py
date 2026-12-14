@@ -132,7 +132,9 @@ class UmbralLluvia:
 @dataclass(frozen=True)
 class FuncionRatio:
     base_por_hora: Mapping[Hora, Ratio]
-    pendiente_por_mm_h: Estimacion
+    horas_pico: tuple[Hora, ...]
+    pendiente_pico_por_mm_h: Estimacion
+    pendiente_fuera_pico_por_mm_h: Estimacion
 
 
 @dataclass(frozen=True)
@@ -154,6 +156,14 @@ class EfectoPago:
 
 
 @dataclass(frozen=True)
+class VariacionProyeccion:
+    """Cuánto queda el ratio real por encima del proyectado (% del proyectado) en situación de alerta, en dos percentiles."""
+
+    p80: Estimacion
+    p90: Estimacion
+
+
+@dataclass(frozen=True)
 class ParametrosModulo2:
     version_esquema: str
     categorias_ratio: tuple[CategoriaRatioRango, ...]
@@ -166,3 +176,4 @@ class ParametrosModulo2:
     umbral_lluvia: UmbralLluvia
     zonas: Mapping[Zona, ParametrosZona]
     efecto_pago_repartidores_pct: EfectoPago
+    variacion_proyeccion_pct: VariacionProyeccion

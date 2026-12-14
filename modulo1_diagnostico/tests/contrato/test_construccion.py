@@ -101,15 +101,31 @@ def test_entero_booleano_se_rechaza(hallazgos_ejemplo):
         construir_parametros(hallazgos_ejemplo)
 
 
-def test_funcion_ratio_ausente_sin_base_ni_pendiente(hallazgos_ejemplo):
+def test_funcion_ratio_ausente_sin_ninguna_pieza(hallazgos_ejemplo):
     p = construir_parametros(hallazgos_ejemplo)
     assert p.zonas["San Nicolás"].funcion_ratio is None
     assert a_diccionario(p)["zonas"]["San Nicolás"]["funcion_ratio"] is None
 
 
-def test_funcion_ratio_con_solo_base_es_invalida(hallazgos_ejemplo):
-    hallazgos_ejemplo["P3.pendiente_mm_h.Centro"] = None
-    with pytest.raises(HallazgoInvalido, match="P3.pendiente_mm_h.Centro"):
+@pytest.mark.parametrize("clave", ["P3.base_por_hora.Centro", "P3.horas_pico.Centro",
+                                   "P3.pendiente_pico_mm_h.Centro", "P3.pendiente_fuera_pico_mm_h.Centro"])
+def test_funcion_ratio_con_una_pieza_nula_es_invalida(hallazgos_ejemplo, clave):
+    hallazgos_ejemplo[clave] = None
+    with pytest.raises(HallazgoInvalido, match=clave):
+        construir_parametros(hallazgos_ejemplo)
+
+
+def test_funcion_ratio_lleva_horas_pico_y_las_dos_pendientes(hallazgos_ejemplo):
+    funcion = a_diccionario(construir_parametros(hallazgos_ejemplo))["zonas"]["Centro"]["funcion_ratio"]
+    assert list(funcion) == ["base_por_hora", "horas_pico", "pendiente_pico_por_mm_h", "pendiente_fuera_pico_por_mm_h"]
+    assert funcion["horas_pico"] == [12, 13, 19, 20]
+    assert funcion["pendiente_pico_por_mm_h"]["valor"] == 0.12
+    assert funcion["pendiente_fuera_pico_por_mm_h"]["valor"] == -0.05
+
+
+def test_horas_pico_de_la_zona_deben_ser_enteros(hallazgos_ejemplo):
+    hallazgos_ejemplo["P3.horas_pico.Centro"] = ("doce",)
+    with pytest.raises(HallazgoInvalido, match="P3.horas_pico.Centro"):
         construir_parametros(hallazgos_ejemplo)
 
 
@@ -152,4 +168,24 @@ def test_booleano_de_numpy_se_acepta_y_se_convierte(hallazgos_ejemplo):
 def test_vulnerable_no_booleano_se_rechaza(hallazgos_ejemplo, valor):
     hallazgos_ejemplo["P3.vulnerable.Centro"] = valor
     with pytest.raises(HallazgoInvalido, match="P3.vulnerable.Centro"):
+        construir_parametros(hallazgos_ejemplo)
+
+
+def test_variacion_de_la_proyeccion_lleva_los_dos_percentiles(hallazgos_ejemplo):
+    variacion = a_diccionario(construir_parametros(hallazgos_ejemplo))["variacion_proyeccion_pct"]
+    assert list(variacion) == ["p80", "p90"]
+    assert variacion["p80"]["valor"] == hallazgos_ejemplo["P3.variacion_proyeccion_pct.p80"].valor
+    assert variacion["p90"]["valor"] == hallazgos_ejemplo["P3.variacion_proyeccion_pct.p90"].valor
+
+
+@pytest.mark.parametrize("percentil", ["p80", "p90"])
+def test_variacion_de_la_proyeccion_faltante_nombra_la_clave(hallazgos_ejemplo, percentil):
+    del hallazgos_ejemplo[f"P3.variacion_proyeccion_pct.{percentil}"]
+    with pytest.raises(HallazgoFaltante, match=f"P3.variacion_proyeccion_pct.{percentil}"):
+        construir_parametros(hallazgos_ejemplo)
+
+
+def test_variacion_de_la_proyeccion_nula_se_rechaza(hallazgos_ejemplo):
+    hallazgos_ejemplo["P3.variacion_proyeccion_pct.p90"] = None
+    with pytest.raises(HallazgoInvalido, match="P3.variacion_proyeccion_pct.p90"):
         construir_parametros(hallazgos_ejemplo)

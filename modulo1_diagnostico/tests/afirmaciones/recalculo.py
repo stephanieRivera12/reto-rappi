@@ -458,43 +458,69 @@ def cambios_por_zona_p3(excel):
     return salida
 
 
-def _ajustar_ratio_con_lluvia(filas):
-    """OLS ratio ~ mm/h + dummies de hora, errores agrupados por fecha; devuelve (ajuste, filas usadas)."""
+def _horas_pico_p3(filas):
+    """Las N_HORAS_PICO_ZONA_P3 horas con más pedidos medios en seco (empate: la hora menor primero)."""
+    medias = filas[filas.tramo == "Seco"].groupby("HOUR").ORDERS.mean()
+    return tuple(sorted(int(h) for h in medias.sort_values(ascending=False, kind="stable").head(N_HORAS_PICO_ZONA_P3).index))
+
+
+def _ajustar_ratio_con_lluvia(filas, horas_pico):
+    """OLS ratio ~ mm/h + mm/h × pico + dummies de hora, errores agrupados por fecha; devuelve (ajuste, filas usadas)."""
     import statsmodels.api as sm
     filas = filas.dropna(subset=["ratio"])
     horas = pd.get_dummies(filas.HOUR, prefix="h", drop_first=True).astype(float)
-    X = sm.add_constant(pd.concat([filas[["PRECIPITATION_MM"]], horas], axis=1))
+    lluvia = pd.DataFrame({"mm": filas.PRECIPITATION_MM, "mm_pico": filas.PRECIPITATION_MM * filas.HOUR.isin(horas_pico)})
+    X = sm.add_constant(pd.concat([lluvia, horas], axis=1))
     return sm.OLS(filas.ratio, X).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(filas.DATE)[0]}), filas
 
 
+def _combinacion(ajuste, pesos):
+    """(valor, inferior, superior) de una combinación lineal de coeficientes con IC normal al 95 %."""
+    w = pd.Series(0.0, index=ajuste.params.index)
+    for nombre, peso in pesos.items():
+        w[nombre] = peso
+    valor = float(w @ ajuste.params)
+    error = float(np.sqrt(w @ ajuste.cov_params() @ w))
+    return valor, valor - Z_95 * error, valor + Z_95 * error
+
+
 def umbral_quiebre_p3(filas, maximo_mm):
-    """{base: {hora: ratio}, pendiente: (valor, inf, sup, n, dias), umbral: (valor, inf, sup) | None}.
-    Umbral = (1.8 − media de la base en las horas pico de las filas) ÷ pendiente, IC por método delta; solo si el IC de la
-    pendiente queda sobre 0 y el umbral con su IC cae en [0, maximo_mm]."""
-    ajuste, usadas = _ajustar_ratio_con_lluvia(filas[filas.nivel == "Normal"])   # solo pago normal, como el ratio esperado
+    """{base, horas_pico, pendiente_pico, pendiente_fuera_pico, diferencia_pico (cada pendiente: (valor, inf, sup, n, dias)),
+    lluvia_satura_pico, umbral: (valor, inf, sup) | None, motivo}. Umbral = (1.8 − media de la base en las horas pico) ÷ pendiente
+    de hora pico, IC por método delta; solo si el IC de esa pendiente queda sobre 0 y el umbral con su IC cae en [0, maximo_mm]."""
+    normales = filas[filas.nivel == "Normal"].dropna(subset=["ratio"])   # solo pago normal, como el ratio esperado
+    horas_pico = _horas_pico_p3(normales)
+    ajuste, usadas = _ajustar_ratio_con_lluvia(normales, horas_pico)
     p = ajuste.params
     base = {h: float(p["const"] + (p[f"h_{h}"] if h > 0 else 0.0)) for h in range(24)}
-    pico = (usadas[usadas.tramo == "Seco"].groupby("HOUR").ORDERS.mean()
-            .sort_values(ascending=False, kind="stable").head(N_HORAS_PICO_ZONA_P3).index)
-    pendiente = float(p["PRECIPITATION_MM"])
-    error = float(ajuste.bse["PRECIPITATION_MM"])
     n, dias = int(len(usadas)), int(usadas.DATE.nunique())
-    salida = {"base": base, "pendiente": (pendiente, pendiente - Z_95 * error, pendiente + Z_95 * error, n, dias), "umbral": None}
-    if pendiente - Z_95 * error <= 0 or dias < MIN_DIAS_IC_P3:
-        return salida
+    fuera = (*_combinacion(ajuste, {"mm": 1.0}), n, dias)
+    pico = (*_combinacion(ajuste, {"mm": 1.0, "mm_pico": 1.0}), n, dias)
+    diferencia = (*_combinacion(ajuste, {"mm_pico": 1.0}), n, dias)
     pesos = pd.Series(0.0, index=p.index)
     pesos["const"] = 1.0
-    for h in pico:
+    for h in horas_pico:
         if h > 0:
-            pesos[f"h_{h}"] += 1.0 / len(pico)
-    base_pico = float(pesos @ p)
-    umbral = (CORTE_SATURACION - base_pico) / pendiente
-    gradiente = -pesos / pendiente
-    gradiente["PRECIPITATION_MM"] = -(CORTE_SATURACION - base_pico) / pendiente ** 2
+            pesos[f"h_{h}"] += 1.0 / len(horas_pico)
+    brecha = CORTE_SATURACION - float(pesos @ p)
+    salida = {"base": base, "horas_pico": horas_pico, "pendiente_pico": pico, "pendiente_fuera_pico": fuera,
+              "diferencia_pico": diferencia, "lluvia_satura_pico": brecha / pico[0] if pico[0] > 0 else None,
+              "umbral": None, "motivo": "pendiente"}
+    if pico[1] <= 0 or dias < MIN_DIAS_IC_P3:
+        return salida
+    umbral = brecha / pico[0]
+    gradiente = -pesos / pico[0]
+    gradiente["mm"] = gradiente["mm_pico"] = -brecha / pico[0] ** 2
     se = float(np.sqrt(gradiente @ ajuste.cov_params() @ gradiente))
     inferior, superior = umbral - Z_95 * se, umbral + Z_95 * se
-    if inferior >= 0 and superior <= maximo_mm:
-        salida["umbral"] = (umbral, inferior, superior)
+    if brecha <= 0:
+        salida["motivo"] = "ya_saturada"
+    elif inferior < 0:
+        salida["motivo"] = "cerca_corte"
+    elif superior > maximo_mm:
+        salida["motivo"] = "mas_lluvia"
+    else:
+        salida["umbral"], salida["motivo"] = (umbral, inferior, superior), None
     return salida
 
 
@@ -512,6 +538,52 @@ def umbrales_p3(excel):
     else:
         tipo = "grupo_sensibilidad"
     return por_zona, unico, tipo
+
+
+PERCENTILES_VARIACION_P3 = {"p80": 80, "p90": 90}
+ANCHO_BIN_VARIACION_P3 = 5.0
+
+
+def histograma_variacion_p3(variacion):
+    """[(desde, zona-horas)] de la variación en barras de ANCHO_BIN_VARIACION_P3 que empiezan en un múltiplo del ancho."""
+    v = variacion["filas"].variacion
+    ancho = ANCHO_BIN_VARIACION_P3
+    bordes = np.arange(np.floor(v.min() / ancho) * ancho, np.ceil(v.max() / ancho) * ancho + ancho, ancho)
+    conteos, _ = np.histogram(v, bins=bordes)
+    return [(float(b), int(c)) for b, c in zip(bordes[:-1], conteos)]
+
+
+def _percentil_con_ic_por_dia(valores, fechas, percentil):
+    """(percentil, (inferior, superior) | None): bootstrap de días completos, como el IC de la media pero con el percentil."""
+    valor = float(np.percentile(valores, percentil))
+    dias = [valores[fechas == f].to_numpy() for f in sorted(fechas.unique())]
+    if len(dias) < MIN_DIAS_IC_P3:
+        return valor, None
+    sorteo = np.random.default_rng(SEMILLA_P3).integers(0, len(dias), (N_BOOTSTRAP_P3, len(dias)))
+    remuestras = [np.percentile(np.concatenate([dias[i] for i in fila]), percentil) for fila in sorteo]
+    inferior, superior = np.percentile(remuestras, [2.5, 97.5])
+    return valor, (float(inferior), float(superior))
+
+
+def variacion_proyeccion_p3(excel, por_zona):
+    """Situación de alerta (pago normal, lluvia > 0 y ratio proyectado ≥ 1.8 con la función recalculada de la zona) y la variación
+    100 × (ratio real ÷ proyectado − 1): {n, dias, mediana, filas, p80: (valor, ic), p90: (valor, ic), objetivo: {p80, p90}}."""
+    raw = _datos_p2(excel)
+    filas = raw[(raw.nivel == "Normal")].dropna(subset=["ratio"]).copy()
+    proyectado = []
+    for zona, hora, mm in zip(filas.ZONE, filas.HOUR, filas.PRECIPITATION_MM):
+        f = por_zona[zona]
+        pendiente = f["pendiente_pico"][0] if hora in f["horas_pico"] else f["pendiente_fuera_pico"][0]
+        proyectado.append(f["base"][int(hora)] + pendiente * mm)
+    filas["proyectado"] = proyectado
+    alerta = filas[(filas.PRECIPITATION_MM > 0) & (filas.proyectado >= CORTE_SATURACION)].copy()
+    alerta["variacion"] = 100 * (alerta.ratio / alerta.proyectado - 1)
+    salida = {"n": int(len(alerta)), "dias": int(alerta.DATE.nunique()), "mediana": float(alerta.variacion.median()),
+              "filas": alerta, "objetivo": {}}
+    for etiqueta, percentil in PERCENTILES_VARIACION_P3.items():
+        salida[etiqueta] = _percentil_con_ic_por_dia(alerta.variacion, alerta.DATE, percentil)
+        salida["objetivo"][etiqueta] = CORTE_SATURACION / (1 + salida[etiqueta][0] / 100)
+    return salida
 
 
 def celda_base_p3(excel, zona, hora):
@@ -916,3 +988,31 @@ def kpis_reporte(excel):
             "n_horas_pico": len(horas_pico(excel)), "dias": int(raw.DATE.nunique()),
             "mxn_ineficiente": cal["mxn_ineficiente"], "pct_ineficiente": cal["pct_ineficiente"], "mxn_extra_total": cal["mxn_extra_total"],
             "efecto_fuerte": efecto_lluvia(excel)["Fuerte"][:3]}
+
+
+# ---------------------------------------------------------------------------
+# Reporte · tablas de definiciones (copias propias de 1.1 y 1.3 del plan de análisis).
+CORTES_RATIO = (0.5, 0.9, 1.2, 1.8)
+CATEGORIAS_RATIO = ("Sobre-oferta", "Holgura", "Saludable", "Zona de riesgo", "Saturación")
+
+
+def tabla_categorias_ratio(excel):
+    """{categoría: (zona-horas, pedidos)}; Saludable incluye 0.9 y 1.2, Saturación es la de P1."""
+    raw = _con_saturacion(excel)
+    ratio = raw.ORDERS / raw.CONNECTED_RT.where(raw.CONNECTED_RT > 0)
+    mascaras = {
+        "Saturación": raw.sat,
+        "Zona de riesgo": ~raw.sat & (ratio > RATIO_SALUDABLE[1]),
+        "Saludable": ratio.between(*RATIO_SALUDABLE),
+        "Holgura": (ratio >= CORTES_RATIO[0]) & (ratio < RATIO_SALUDABLE[0]),
+        "Sobre-oferta": ratio < CORTES_RATIO[0],
+    }
+    return {c: (int(mascaras[c].sum()), int(raw.ORDERS[mascaras[c]].sum())) for c in CATEGORIAS_RATIO}
+
+
+def tabla_tramos_lluvia(excel):
+    """{tramo: (zona-horas, horas de reloj, días, fracción saturada)}."""
+    raw = _con_saturacion(excel)
+    tramo = _tramo(raw.PRECIPITATION_MM)
+    return {t: (int((tramo == t).sum()), int(raw[tramo == t][["DATE", "HOUR"]].drop_duplicates().shape[0]),
+                int(raw.DATE[tramo == t].nunique()), float(raw.sat[tramo == t].mean())) for t in TRAMOS}

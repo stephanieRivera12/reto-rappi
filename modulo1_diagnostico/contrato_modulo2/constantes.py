@@ -10,7 +10,7 @@ MENSAJE_N_NEGATIVO = "n debe ser ≥ 0: {n}"
 MENSAJE_DIAS_FUERA_DE_RANGO = "dias debe estar entre 0 y n ({n}): {dias}"
 
 # --- Archivos y versión ---
-VERSION_ESQUEMA = "1.0.0"
+VERSION_ESQUEMA = "2.1.0"
 DIRECTORIO_SALIDA = Path(__file__).resolve().parent.parent / "salidas"
 NOMBRE_ARCHIVO = "parametros_modulo2.json"
 RUTA_ESQUEMA = Path(__file__).resolve().parent / "esquema_parametros_modulo2.json"
@@ -37,11 +37,14 @@ CLAVE_DIFERENCIA_VS_RESTO = "P3.diferencia_vs_resto.{zona}"
 CLAVE_VULNERABLE = "P3.vulnerable.{zona}"
 CLAVE_UMBRAL_ZONA = "P3.umbral_mm_h.{zona}"
 CLAVE_BASE_POR_HORA = "P3.base_por_hora.{zona}"
-CLAVE_PENDIENTE = "P3.pendiente_mm_h.{zona}"
+CLAVE_HORAS_PICO_ZONA = "P3.horas_pico.{zona}"
+CLAVE_PENDIENTE_PICO = "P3.pendiente_pico_mm_h.{zona}"
+CLAVE_PENDIENTE_FUERA_PICO = "P3.pendiente_fuera_pico_mm_h.{zona}"
 CLAVE_RATIO_ESPERADO = "P3.ratio_esperado.{zona}"
 CLAVE_ZONAS_SECUNDARIAS = "P3.zonas_secundarias.{zona}"
 CLAVE_EFECTO_PAGO = "P5.efecto_rt_pct.{nivel}.{tramo}"
 CLAVE_EFECTO_PAGO_AGRUPADO = "P5.efecto_rt_pct_agrupado.{nivel}"
+CLAVE_VARIACION_PROYECCION = "P3.variacion_proyeccion_pct.{percentil}"
 
 # --- Construcción ---
 LIMITE_INFERIOR = 0.0
@@ -62,7 +65,7 @@ ESPERADO_VALOR_DE = "uno de {valores}"
 ESPERADO_SECUENCIA = "una secuencia de {cantidad}"
 ESPERADO_MAPA_HORA_REAL = "un dict {{hora: ratio}} o None"
 ESPERADO_MAPA_HORA_TRAMO = "un dict {{(hora, tramo): Estimacion}}"
-ESPERADO_PENDIENTE_CON_BASE = "base_por_hora y pendiente_mm_h presentes juntos o ausentes juntos"
+ESPERADO_FUNCION_COMPLETA = "base_por_hora, horas_pico y las dos pendientes presentes juntas o ausentes juntas"
 
 # --- Validación ---
 CODIFICACION_ESQUEMA = "utf-8"

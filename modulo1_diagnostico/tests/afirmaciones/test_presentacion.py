@@ -1,4 +1,4 @@
-"""Calidad de presentación común a las 12 figuras (spec 8.1.1): título, ejes con nombre y unidad, leyenda,
+"""Calidad de presentación común a las 14 figuras (spec 8.1.1): título, ejes con nombre y unidad, leyenda,
 colores de la paleta (los mismos por tramo y nivel en todas), sin series vacías ni NaN, ejes de % entre 0 y 100,
 y estilo a juego con el reporte."""
 import re

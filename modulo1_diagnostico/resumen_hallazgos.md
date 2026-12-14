@@ -10,7 +10,7 @@
 **Lluvia:** se confirma que la precipitación mueve el ratio, en escalera: +0.23 con lluvia ligera (IC [+0.04, +0.43]), +0.49 con moderada (IC [+0.35, +0.64]) y +0.61 con fuerte (IC [+0.25, +0.96]). Pedidos suben y repartidores bajan; con IC solo en ligera. No hay evidencia de que el efecto dure después de la lluvia: el exceso de las horas siguientes no se separa de cero por arriba. Desfase recomendado: 0 h.
 ![](figuras/p2_1_dosis_respuesta.png)
 
-**Zonas:** se confirma que las zonas no responden igual a la lluvia: Santiago, Carretera Nacional y Santa Catarina son las más sensibles frente al resto y se confirma que son de elevación o acceso por carretera. Con lluvia moderada o fuerte el ratio de la ciudad sube +0.55; los repartidores de esas zonas cambian -46 % frente a -26 % en el resto (tendencia sin IC: cada zona tiene menos de 5 días de lluvia moderada o fuerte con pago normal). Umbral de quiebre estimable en 3 de 14 zonas.
+**Zonas:** se confirma que las zonas no responden igual a la lluvia: Santiago, Carretera Nacional y Santa Catarina son las más sensibles frente al resto y se confirma que son de elevación o acceso por carretera. Con lluvia moderada o fuerte el ratio de la ciudad sube +0.55; los repartidores de esas zonas cambian -46 % frente a -26 % en el resto (tendencia sin IC: cada zona tiene menos de 5 días de lluvia moderada o fuerte con pago normal). En hora pico basta 0.01–1.22 mm/h para saturar.
 ![](figuras/p3_sensibilidad_zonas.png)
 
 **Earnings:** se confirma que el earnings no está bien calibrado: 32,409 de 506,318 MXN de pago extra (6%) fueron ineficientes, el 97% de nivel alto; además 509 zona-horas saturadas sin pago extra, el 97% en hora pico. De los patrones, solo hay indicio de inercia.
@@ -24,4 +24,4 @@
 - Sin IC con menos de 5 días o 20 filas en pago: es tendencia.
 - Hay 14 zonas: la coherencia con los atributos no es prueba. El pago se fija mirando la demanda: su efecto no se puede leer como causal.
 
-**Valores para el módulo siguiente** (`salidas/parametros_modulo2.json`): cortes, rango normal, 3 niveles de pago, horas pico, efectos de lluvia y pago, umbral por grupo_sensibilidad y 1,344 ratios esperados por zona, hora y tramo.
+**Valores para el módulo siguiente** (`salidas/parametros_modulo2.json`): cortes, rango normal, 3 niveles de pago, horas pico, efectos de lluvia y pago, función del ratio y 1,344 ratios esperados por zona, hora y tramo.

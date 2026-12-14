@@ -38,7 +38,10 @@ def test_falta_campo_obligatorio(datos_validos):
 
 
 @pytest.mark.parametrize("ruta,valor", [(("desfase_recomendado_h",), 4), (("horas_pico",), [24]),
-                                        (("rango_normal_earnings", "minimo_mxn"), -1)])
+                                        (("rango_normal_earnings", "minimo_mxn"), -1),
+                                        (("zonas", "Centro", "funcion_ratio", "horas_pico"), [24]),
+                                        (("zonas", "Centro", "funcion_ratio", "horas_pico"), [12, 12]),
+                                        (("zonas", "Centro", "funcion_ratio", "horas_pico"), [])])
 def test_valores_fuera_de_rango(datos_validos, ruta, valor):
     poner(datos_validos, ruta, valor)
     with pytest.raises(ParametrosInvalidos):
@@ -135,9 +138,12 @@ RUTAS_CON_SEMANTICA_DOCUMENTADA = [
     ("properties", "efecto_pago_repartidores_pct", "properties", "agrupado"),
     ("$defs", "estimacion", "properties", "significativo"),
     ("$defs", "funcion_ratio", "properties", "base_por_hora"),
-    ("$defs", "funcion_ratio", "properties", "pendiente_por_mm_h"),
+    ("$defs", "funcion_ratio", "properties", "horas_pico"),
+    ("$defs", "funcion_ratio", "properties", "pendiente_pico_por_mm_h"),
+    ("$defs", "funcion_ratio", "properties", "pendiente_fuera_pico_por_mm_h"),
     ("$defs", "parametros_zona", "properties", "ratio_esperado"),
     ("$defs", "parametros_zona", "properties", "umbral_mm_h"),
+    ("properties", "variacion_proyeccion_pct"),
 ]
 
 
@@ -149,8 +155,10 @@ def test_campos_con_semantica_no_obvia_tienen_description(ruta):
 
 RUTAS_AJUSTADAS_CON_PAGO_NORMAL = [
     ("$defs", "funcion_ratio", "properties", "base_por_hora"),
-    ("$defs", "funcion_ratio", "properties", "pendiente_por_mm_h"),
+    ("$defs", "funcion_ratio", "properties", "pendiente_pico_por_mm_h"),
+    ("$defs", "funcion_ratio", "properties", "pendiente_fuera_pico_por_mm_h"),
     ("$defs", "parametros_zona", "properties", "umbral_mm_h"),
+    ("properties", "variacion_proyeccion_pct"),
 ]
 TEXTO_PAGO_NORMAL = "pago normal"
 
@@ -158,3 +166,10 @@ TEXTO_PAGO_NORMAL = "pago normal"
 @pytest.mark.parametrize("ruta", RUTAS_AJUSTADAS_CON_PAGO_NORMAL, ids="/".join)
 def test_la_funcion_del_ratio_documenta_que_se_ajusta_solo_con_pago_normal(ruta):
     assert TEXTO_PAGO_NORMAL in _valor_en(_esquema(), ruta)["description"]
+
+
+@pytest.mark.parametrize("percentil", ["p80", "p90"])
+def test_variacion_de_la_proyeccion_sin_un_percentil_se_rechaza(datos_validos, percentil):
+    del datos_validos["variacion_proyeccion_pct"][percentil]
+    with pytest.raises(ParametrosInvalidos, match=percentil):
+        validar(datos_validos)

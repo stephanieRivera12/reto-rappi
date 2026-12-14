@@ -27,7 +27,7 @@ Al ejecutarse, el script genera:
   página es el resumen; después, una tarjeta por hallazgo con su gráfica, las limitaciones y los
   valores para el Módulo 2. Se puede imprimir a PDF.
 - **`modulo1_diagnostico/resumen_hallazgos.md`**: resumen de una página.
-- **`modulo1_diagnostico/figuras/`**: las 12 gráficas en PNG.
+- **`modulo1_diagnostico/figuras/`**: las 14 gráficas en PNG.
 - **`modulo1_diagnostico/salidas/parametros_modulo2.json`**: parámetros para el Módulo 2, validados
   contra un esquema JSON antes de escribirse.
 

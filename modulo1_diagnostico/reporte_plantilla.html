@@ -45,7 +45,10 @@ h1{margin:0;font-size:27px;letter-spacing:-.02em}.sub{color:#71758f;margin-top:4
 .spark{width:120px;height:44px;flex:none}.spark stop{stop-color:currentColor}.spark .s-arriba{stop-opacity:.28}.spark .s-abajo{stop-opacity:0}
 .spark polyline{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-bottom:18px}
-.resumen,.lim,.m2{padding:20px 24px}.resumen h2,.lim h2,.m2 h2{margin:0 0 10px;font-size:17px}
+.resumen,.lim,.m2,.defs{padding:20px 24px}.resumen h2,.lim h2,.m2 h2,.defs h2{margin:0 0 10px;font-size:17px}
+.defs h3{margin:18px 0 6px;font-size:14.5px}.defs h3:first-of-type{margin-top:4px}.defs h3 small{font-weight:400;color:#71758f}
+.defs th{text-align:left;font-size:12px;font-weight:600;color:#71758f;padding:6px 4px;border-bottom:1px solid #e3e6f0}
+.defs td:first-child{width:auto;color:inherit;font-weight:600}.defs td.n,.defs th.n{text-align:right;white-space:nowrap}
 .resumen p{margin:0 0 9px}.lim ul{margin:0;padding-left:18px}.lim li{margin-bottom:6px}
 table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #eef0f6;vertical-align:top}td:first-child{color:#71758f;width:42%}
 .hallazgo{padding:20px 24px;margin-bottom:18px}.h-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
@@ -65,7 +68,7 @@ code{background:#f1f2f8;padding:1px 5px;border-radius:5px}
 .base,.kpis,.grid2{margin-bottom:10px}.b-item{padding:8px 12px}.b-v{font-size:16px}
 .kpis{gap:8px}.kpi{padding:10px 12px}.kpi-v{font-size:19px}.spark{width:80px;height:32px}
 .resumen,.lim,.m2,.hallazgo{padding:12px 16px}.resumen p{margin:0 0 6px}
-#resumen-pag{break-after:page}.hallazgo,.m2,.kpi,.base{break-inside:avoid}
+#resumen-pag{break-after:page}.hallazgo,.m2,.defs,.kpi,.base{break-inside:avoid}
 details>summary{display:none}
 }
 </style>
@@ -75,6 +78,7 @@ details>summary{display:none}
 <div class="brand"><div class="logo">◆</div>Diagnóstico<br>operacional</div>
 <a href="#resumen" class="on"><span>▦</span>Resumen</a>
 <div class="sep"></div>
+<a href="#definiciones"><span>≡</span>Definiciones</a>
 <a href="#e0"><span>Etapa 0</span>Calidad y línea base</a>
 <a href="#p1"><span>P1</span>Saturación</a>
 <a href="#ha"><span>H-A</span>Estructura de zonas</a>
@@ -130,6 +134,25 @@ details>summary{display:none}
 </div>
 </div>
 
+<section id="definiciones" class="card defs"><h2>Definiciones</h2>
+<h3 id="tabla-ratio">Categorías del ratio <small>(pedidos ÷ repartidores conectados)</small></h3>
+<table>
+<tr><th>Categoría</th> <th>Ratio</th> <th>Origen</th> <th class="n">Zona-horas</th> <th class="n">Pedidos</th></tr>
+<tr><td>Sobre-oferta</td> <td>&lt; ${reporte.ratio.sobre_oferta.hasta:g}</td> <td>Caso</td> <td class="n">${reporte.ratio.sobre_oferta.zona_horas:,} (${reporte.ratio.sobre_oferta.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.sobre_oferta.pedidos:,} (${reporte.ratio.sobre_oferta.pct_pedidos:.1%})</td></tr>
+<tr><td>Holgura</td> <td>${reporte.ratio.holgura.desde:g} – ${reporte.ratio.holgura.hasta:g}</td> <td>Propia</td> <td class="n">${reporte.ratio.holgura.zona_horas:,} (${reporte.ratio.holgura.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.holgura.pedidos:,} (${reporte.ratio.holgura.pct_pedidos:.1%})</td></tr>
+<tr><td>Saludable</td> <td>${reporte.ratio.saludable.desde:g} – ${reporte.ratio.saludable.hasta:g}</td> <td>Caso</td> <td class="n">${reporte.ratio.saludable.zona_horas:,} (${reporte.ratio.saludable.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.saludable.pedidos:,} (${reporte.ratio.saludable.pct_pedidos:.1%})</td></tr>
+<tr><td>Zona de riesgo</td> <td>${reporte.ratio.zona_de_riesgo.desde:g} – ${reporte.ratio.zona_de_riesgo.hasta:g}</td> <td>Propia</td> <td class="n">${reporte.ratio.zona_de_riesgo.zona_horas:,} (${reporte.ratio.zona_de_riesgo.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.zona_de_riesgo.pedidos:,} (${reporte.ratio.zona_de_riesgo.pct_pedidos:.1%})</td></tr>
+<tr><td>Saturación</td> <td>&gt; ${reporte.ratio.saturacion.desde:g}</td> <td>Caso</td> <td class="n">${reporte.ratio.saturacion.zona_horas:,} (${reporte.ratio.saturacion.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.saturacion.pedidos:,} (${reporte.ratio.saturacion.pct_pedidos:.1%})</td></tr>
+</table>
+<h3 id="tabla-lluvia">Tramos de lluvia <small>(mm/h, según la American Meteorological Society)</small></h3>
+<table>
+<tr><th>Tramo</th> <th>mm/h</th> <th class="n">Zona-horas</th> <th class="n">Horas de reloj</th> <th class="n">Días</th> <th class="n">% saturadas</th></tr>
+<tr><td>Seco</td> <td>${reporte.lluvia.seco.hasta:g}</td> <td class="n">${reporte.lluvia.seco.zona_horas:,}</td> <td class="n">${reporte.lluvia.seco.horas:,}</td> <td class="n">${reporte.lluvia.seco.dias}</td> <td class="n">${reporte.lluvia.seco.pct_saturadas:.1%}</td></tr>
+<tr><td>Ligera</td> <td>&gt; ${reporte.lluvia.ligera.desde:g} y ≤ ${reporte.lluvia.ligera.hasta:g}</td> <td class="n">${reporte.lluvia.ligera.zona_horas:,}</td> <td class="n">${reporte.lluvia.ligera.horas:,}</td> <td class="n">${reporte.lluvia.ligera.dias}</td> <td class="n">${reporte.lluvia.ligera.pct_saturadas:.1%}</td></tr>
+<tr><td>Moderada</td> <td>&gt; ${reporte.lluvia.moderada.desde:g} y ≤ ${reporte.lluvia.moderada.hasta:g}</td> <td class="n">${reporte.lluvia.moderada.zona_horas:,}</td> <td class="n">${reporte.lluvia.moderada.horas:,}</td> <td class="n">${reporte.lluvia.moderada.dias}</td> <td class="n">${reporte.lluvia.moderada.pct_saturadas:.1%}</td></tr>
+<tr><td>Fuerte</td> <td>&gt; ${reporte.lluvia.fuerte.desde:g}</td> <td class="n">${reporte.lluvia.fuerte.zona_horas:,}</td> <td class="n">${reporte.lluvia.fuerte.horas:,}</td> <td class="n">${reporte.lluvia.fuerte.dias}</td> <td class="n">${reporte.lluvia.fuerte.pct_saturadas:.1%}</td></tr>
+</table></section>
+
 <section id="e0" class="card hallazgo"><div class="h-head"><div><span class="tag">Etapa 0</span><h2>¿Los datos son utilizables y cuál es el pago normal?</h2></div><span class="verd ok">Datos válidos</span></div>
 <p class="lead">$principal_e0</p>$figuras_e0<details><summary>Detalle y controles</summary>$detalle_e0</details></section>
 
@@ -160,6 +183,9 @@ details>summary{display:none}
 <tr><td>Repartidores extra por nivel de pago</td><td>Recargo ${P5.efecto_rt_pct_agrupado.recargo:+.0f} % (IC ${P5.efecto_rt_pct_agrupado.recargo|ic:+.0f}) · Alto ${P5.efecto_rt_pct_agrupado.alto:+.0f} % (IC ${P5.efecto_rt_pct_agrupado.alto|ic:+.0f})</td></tr>
 <tr><td>Desfase recomendado</td><td>${P2.desfase_recomendado_h} h</td></tr>
 <tr><td>Umbral de lluvia</td><td>${reporte.tipo_umbral} (estimable en ${P3.n_umbral_estimable} de ${E0.zonas} zonas)</td></tr>
+<tr><td>Función del ratio</td><td>Base por hora + pendiente en hora pico y fuera de ella, por zona</td></tr>
+<tr><td>Lluvia que satura en hora pico</td><td>${P3.lluvia_satura_pico.minimo:.2f} a ${P3.lluvia_satura_pico.maximo:.2f} mm/h según la zona</td></tr>
+<tr><td>Variación de la proyección</td><td>${P3.variacion_proyeccion_pct.p80:+.0f} % en ${P3.de_cada_diez.p80} de cada diez horas de alerta, ${P3.variacion_proyeccion_pct.p90:+.0f} % en ${P3.de_cada_diez.p90} de cada diez</td></tr>
 <tr><td>Zonas más sensibles</td><td>${P3.zonas_sensibles}</td></tr>
 <tr><td>Ratios esperados</td><td>${P3.n_celdas_ratio_esperado:,} (por zona, hora y tramo de lluvia)</td></tr>
 </table>

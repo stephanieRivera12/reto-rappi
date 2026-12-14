@@ -1,0 +1,89 @@
+"""Cifras que el texto del LLM debe respetar (las usa `verificar`)."""
+
+from collections.abc import Iterable
+
+from agente_telegram.dominio.formato import (
+    ETIQUETA_NIVEL,
+    cierra,
+    fecha,
+    hora,
+    hora_limite,
+    historico_de,
+    intensidad,
+    mm,
+    mxn,
+    ratio,
+    total_falsos_positivos,
+    total_saturaron,
+)
+from agente_telegram.dominio.tipos import Cifra, ContextoGrupo, ImpactoAlerta, ImpactoDia
+from motor_alertas.dominio.tipos import Aviso, GrupoAvisos
+
+
+def _obligatoria(etiqueta: str, texto: str) -> Cifra:
+    return Cifra(etiqueta, texto, obligatoria=True)
+
+
+def _opcional(etiqueta: str, texto: str) -> Cifra:
+    return Cifra(etiqueta, texto, obligatoria=False)
+
+
+def cifras_esperadas(grupo: GrupoAvisos, contexto: ContextoGrupo) -> tuple[Cifra, ...]:
+    return tuple(
+        cifra
+        for pendiente in grupo.avisos
+        for cifra in _cifras_aviso(grupo, pendiente.aviso, contexto)
+    )
+
+
+def _cifras_aviso(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> Iterable[Cifra]:
+    yield _obligatoria("zona", aviso.zona)
+    yield _obligatoria("nivel", ETIQUETA_NIVEL[aviso.nivel])
+    yield _obligatoria("pago_de", mxn(aviso.pago_de))
+    if cierra(aviso):
+        yield _obligatoria("pago_a", mxn(aviso.pago_a))
+        return
+    yield from _cifras_vigentes(grupo, aviso, contexto)
+
+
+def _cifras_vigentes(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> Iterable[Cifra]:
+    if aviso.nivel.sube_pago:
+        yield _obligatoria("pago_a", mxn(aviso.pago_a))
+    yield _obligatoria("hora_limite", hora(hora_limite(grupo.revision_en, aviso)))
+    if intensidad(aviso):
+        yield _obligatoria("intensidad", intensidad(aviso))
+    yield from (_obligatoria("secundaria", zona) for zona in aviso.secundarias)
+    yield _opcional("mm", mm(aviso.mm))
+    yield _opcional("ratio", ratio(aviso.ratio))
+    yield _opcional("horizonte_h", str(aviso.horizonte_h))
+    eventos = historico_de(contexto, aviso)
+    if eventos is not None:
+        yield _opcional("horas_saturadas", str(eventos.horas_saturadas))
+        yield _opcional("horas_parecidas", str(eventos.horas_parecidas))
+
+
+def cifras_resumen(impacto: ImpactoDia) -> tuple[Cifra, ...]:
+    encabezado = (
+        _obligatoria("fecha", fecha(impacto.fecha)),
+        _obligatoria("alertas", str(len(impacto.impactos))),
+    )
+    alertas = (c for i in impacto.impactos for c in _cifras_alerta_dia(i, impacto.con_ratio_real))
+    return (*encabezado, *alertas, *_cifras_totales(impacto))
+
+
+def _cifras_alerta_dia(impacto: ImpactoAlerta, con_ratio_real: bool) -> Iterable[Cifra]:
+    alerta, real = impacto.alerta, impacto.real
+    yield _obligatoria("zona", alerta.zona)
+    yield _obligatoria("hora", hora(alerta.hora))
+    yield _obligatoria("lluvia_pronosticada", mm(alerta.mm))
+    if real is not None:
+        yield _obligatoria("lluvia_real", mm(real.mm))
+    if con_ratio_real and real is not None and real.ratio is not None:
+        yield _obligatoria("ratio_proyectado", ratio(alerta.ratio))
+        yield _obligatoria("ratio_real", ratio(real.ratio))
+
+
+def _cifras_totales(impacto: ImpactoDia) -> Iterable[Cifra]:
+    yield _obligatoria("falsos_positivos", str(total_falsos_positivos(impacto)))
+    if impacto.con_ratio_real:
+        yield _obligatoria("saturaron", str(total_saturaron(impacto)))

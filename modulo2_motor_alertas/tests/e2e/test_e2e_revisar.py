@@ -75,6 +75,7 @@ def test_servidor_caido_sale_con_1_sin_cerrar_alertas_y_deja_sin_dato(
 ):
     escenario.correr("revisar", OPEN_METEO_URL=clima.url)
     abiertas = escenario.consultar(escenario.bd, SQL_ABIERTAS)
+    assert abiertas
     proceso = escenario.correr("revisar", OPEN_METEO_URL=url_sin_servidor, REINTENTOS="0")
     assert proceso.returncode == 1
     assert TEXTO_SIN_DATO in proceso.stderr

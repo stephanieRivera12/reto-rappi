@@ -1,6 +1,6 @@
 """Pruebas de la proyección de ratio y del pago recomendado."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -165,3 +165,48 @@ def test_horizonte_toma_la_hora_lluviosa_de_mayor_ratio(referencia_real):
 def test_horizonte_seco_entero(referencia_real):
     entrada = _entrada(referencia_real, _Lluvia("Santiago", 17, (0.0, 0.0, 0.0)), horizonte_h=3)
     assert proyectar(referencia_real.zona(NombreZona("Santiago")), entrada).es_seca
+
+
+def _referencia_simple(referencia_real):
+    """Zona de base 0.5 y pendiente 0.5 con corte 2.0 y objetivo 1.0: umbrales exactos en binario."""
+    parametros = replace(referencia_real.parametros, corte_saturacion=Ratio(2.0), variacion_p80_pct=100.0)
+    zona = replace(
+        referencia_real.zona(NombreZona("Santiago")),
+        base_por_hora=tuple(Ratio(0.5) for _ in range(24)),
+        pendiente_pico=0.5,
+        pendiente_fuera_pico=0.5,
+    )
+    return replace(referencia_real, parametros=parametros, zonas=(zona,))
+
+
+@pytest.mark.parametrize(
+    ("mm", "esperado"),
+    [
+        (3.0, NivelRiesgo.ALTO),  # ratio == corte
+        (2.99, NivelRiesgo.MEDIO),
+        (1.0, NivelRiesgo.MEDIO),  # ratio == objetivo
+        (0.99, None),
+    ],
+)
+def test_niveles_en_la_frontera(referencia_real, mm, esperado):
+    referencia = _referencia_simple(referencia_real)
+    entrada = _entrada(referencia, _Lluvia("Santiago", 17, (mm,)))
+    assert proyectar(referencia.zonas[0], entrada).nivel is esperado
+
+
+def test_tercer_tramo_de_pago_queda_por_debajo_del_tope(referencia_real):
+    p = referencia_real.parametros
+    objetivo = ratio_objetivo(p, Percentil.P80)
+    ratio = Ratio(3.3)
+    faltan_pct = 100 * (ratio / objetivo - 1)
+    assert faltan_pct > p.repartidores_alto_pct  # tercer tramo
+    avance = (faltan_pct - p.repartidores_alto_pct) / (p.repartidores_alto_pct - p.repartidores_recargo_pct)
+    esperado = redondear_mxn(p.pago_alto_mxn + avance * (p.pago_alto_mxn - p.pago_recargo_mxn))
+    assert esperado < p.pago_tope_mxn
+    assert pago_recomendado(ratio, ContextoPago(p, objetivo)) == esperado
+
+
+def test_mm_para_ratio_no_baja_de_cero_si_la_hora_ya_supera_el_umbral(referencia_real):
+    zona = referencia_real.zona(NombreZona("Santiago"))
+    umbral_bajo = Ratio(0.1)  # la base de la hora ya lo supera
+    assert mm_para_ratio(zona, DIA.replace(hour=17), umbral_bajo) == 0.0

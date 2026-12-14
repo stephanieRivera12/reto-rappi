@@ -6,6 +6,7 @@ from datetime import datetime
 from motor_alertas.dominio.motor import MotorReglasModulo1
 from motor_alertas.dominio.tipos import (
     Accion,
+    NivelRiesgo,
     EntradaMotor,
     MmPorHora,
     OrigenPronostico,
@@ -78,3 +79,51 @@ def test_misma_hora_dos_veces_no_repite_avisos(referencia_real):
     abiertas = {n: replace(a, id=i) for i, (n, a) in enumerate(_abiertas_de(primera).items())}
     segunda = motor.decidir(_entrada(referencia_real, lluvias, abiertas))
     assert all(d.accion is Accion.NADA and d.aviso is None for d in segunda)
+
+
+def _alerta_de(decisiones, zona: NombreZona):
+    return next(d for d in decisiones if d.zona == zona).alerta
+
+
+def _decision_de(decisiones, zona: NombreZona):
+    return next(d for d in decisiones if d.zona == zona)
+
+
+def test_secundarias_en_aviso_de_escalamiento(referencia_real):
+    motor = MotorReglasModulo1()
+    lluvia = _entrada(referencia_real, {SANTIAGO: LLUVIA_FUERTE})
+    abierta = replace(
+        _alerta_de(motor.decidir(lluvia), SANTIAGO), nivel=NivelRiesgo.MEDIO, earnings_mxn=None
+    )
+
+    decision = _decision_de(motor.decidir(replace(lluvia, abiertas={SANTIAGO: abierta})), SANTIAGO)
+
+    assert decision.aviso.tipo is TipoAviso.ESCALA
+    assert CARRETERA in decision.aviso.secundarias
+
+
+def test_secundarias_en_aviso_de_subida(referencia_real):
+    motor = MotorReglasModulo1()
+    lluvia = _entrada(referencia_real, {SANTIAGO: LLUVIA_FUERTE})
+    pago_actual = _alerta_de(motor.decidir(lluvia), SANTIAGO).earnings_mxn
+    abierta = replace(
+        _alerta_de(motor.decidir(lluvia), SANTIAGO), earnings_mxn=Mxn(pago_actual - POLITICA.paso_subida_mxn)
+    )
+
+    decision = _decision_de(motor.decidir(replace(lluvia, abiertas={SANTIAGO: abierta})), SANTIAGO)
+
+    assert decision.aviso.tipo is TipoAviso.SUBE
+    assert CARRETERA in decision.aviso.secundarias
+
+
+def test_zona_sin_cambio_con_alerta_abierta_no_es_secundaria_de_otra(referencia_real):
+    motor = MotorReglasModulo1()
+    ambas = _entrada(referencia_real, {SANTIAGO: LLUVIA_FUERTE, CARRETERA: LLUVIA_FUERTE})
+    abierta_en_carretera = _alerta_de(motor.decidir(ambas), CARRETERA)
+
+    decisiones = motor.decidir(replace(ambas, abiertas={CARRETERA: abierta_en_carretera}))
+
+    assert _decision_de(decisiones, CARRETERA).accion is Accion.NADA
+    santiago = _decision_de(decisiones, SANTIAGO)
+    assert santiago.aviso.tipo is TipoAviso.ABRE
+    assert CARRETERA not in santiago.aviso.secundarias

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -127,14 +128,21 @@ class Escenario:
         return destino
 
 
-@pytest.fixture
-def escenario() -> Iterator[Escenario]:
+@contextmanager
+def escenario_nuevo() -> Iterator[Escenario]:
+    """Escenario en una carpeta única que se borra al salir."""
     carpeta = CARPETA_DATOS / f"{PREFIJO_CARPETA}{uuid.uuid4().hex}"
     carpeta.mkdir(parents=True)
     try:
         yield Escenario(carpeta)
     finally:
         shutil.rmtree(carpeta, ignore_errors=True)
+
+
+@pytest.fixture
+def escenario() -> Iterator[Escenario]:
+    with escenario_nuevo() as escenario:
+        yield escenario
 
 
 @pytest.fixture(scope="session")

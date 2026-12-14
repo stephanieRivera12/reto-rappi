@@ -5,6 +5,7 @@ import statistics
 from collections import Counter
 
 import pytest
+from conftest import escenario_nuevo
 
 pytestmark = pytest.mark.e2e
 
@@ -26,9 +27,11 @@ SQL_AVISOS = "SELECT tipo, aviso_json FROM mensajes"
 SQL_PENDIENTES = "SELECT COUNT(*) FROM mensajes WHERE enviado_en IS NULL"
 
 
-@pytest.fixture
-def marzo(escenario):
-    return escenario, escenario.correr("repetir", "--desde", DESDE, "--hasta", HASTA)
+@pytest.fixture(scope="module")
+def marzo():
+    """Marzo completo se simula una sola vez y todas las pruebas del módulo lo leen."""
+    with escenario_nuevo() as escenario:
+        yield escenario, escenario.correr("repetir", "--desde", DESDE, "--hasta", HASTA)
 
 
 def test_marzo_completo_da_las_cifras_de_aceptacion(marzo):

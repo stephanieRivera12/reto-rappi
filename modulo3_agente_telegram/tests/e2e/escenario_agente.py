@@ -46,7 +46,8 @@ FECHA_DEMO = "2024-03-12"
 MENSAJES_DE_LA_DEMO = 4
 # Una sola revisión con avisos de las 14 zonas, para `revisar` en repetición.
 EN_REPETICION = {"MODO": "repeticion", "FECHA_REPETICION": "2024-03-12T19"}
-# Del 1 al 2 de marzo una alerta se cierra y se vuelve a abrir con el mismo nivel y pago en menos de un día.
+# Del 1 al 2 de marzo una alerta se cierra sin publicar el cierre (nunca subió el pago) y se vuelve a abrir
+# con el mismo nivel y pago en menos de un día: lo último publicado de la zona es la misma apertura.
 DESDE_REAPERTURA = "2024-03-01T00"
 HASTA_REAPERTURA = "2024-03-02T23"
 EVENTO_ENVIADO = "enviado"

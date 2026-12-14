@@ -7,16 +7,16 @@ from fabrica_avisos_agente import aviso, grupo
 from motor_alertas.dominio.tipos import Mxn, NivelRiesgo, NombreZona, TipoAviso
 
 
-def envio(zona="Santiago", nivel=NivelRiesgo.ALTO, pago_a=78.0) -> EnvioCanal:
+def envio(zona="Santiago", nivel=NivelRiesgo.ALTO, pago_a=78.0, tipo=TipoEnvio.ABRE, minuto=30) -> EnvioCanal:
     return EnvioCanal(
-        tipo=TipoEnvio.ABRE,
+        tipo=tipo,
         zona=NombreZona(zona),
         nivel=nivel,
         pago_a=None if pago_a is None else Mxn(pago_a),
         fecha_resumen=None,
         origen=OrigenTexto.LLM,
         id_mensaje=None,
-        publicado_en=datetime(2026, 3, 12, 16, 30),
+        publicado_en=datetime(2026, 3, 12, 16, minuto),
     )
 
 
@@ -72,3 +72,24 @@ def test_memoria_ignora_cierres_y_resumenes_previos():
     for tipo in (TipoEnvio.CIERRA, TipoEnvio.RESUMEN):
         previo = replace(envio(), tipo=tipo)
         assert filtrar_por_memoria(g, (previo,)) == g
+
+
+def test_memoria_publica_la_reapertura_despues_de_un_cierre():
+    g = grupo(aviso(tipo=TipoAviso.ABRE))
+    previos = (envio(minuto=0), envio(tipo=TipoEnvio.CIERRA, pago_a=55.0, minuto=20))
+    assert filtrar_por_memoria(g, previos) == g
+
+
+def test_memoria_un_resumen_posterior_no_rompe_el_silencio():
+    g = grupo(aviso(tipo=TipoAviso.SUBE))
+    resumen = envio(zona=None, nivel=None, pago_a=None, tipo=TipoEnvio.RESUMEN, minuto=50)
+    assert filtrar_por_memoria(g, (envio(), resumen)).avisos == ()
+
+
+def test_memoria_compara_solo_con_el_envio_mas_reciente_de_la_zona():
+    g = grupo(aviso(tipo=TipoAviso.ESCALA))
+    previos = (
+        envio(nivel=NivelRiesgo.CRITICO, pago_a=90.0, tipo=TipoEnvio.ESCALA, minuto=40),
+        envio(minuto=0),
+    )
+    assert filtrar_por_memoria(g, previos) == g

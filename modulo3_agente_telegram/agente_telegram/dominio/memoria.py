@@ -1,28 +1,30 @@
 """Memoria del agente: evita repetir una acción ya publicada (spec §6.8)."""
 
+from collections.abc import Mapping
 from dataclasses import replace
+from operator import attrgetter
 
 from agente_telegram.dominio.tipos import EnvioCanal, TipoEnvio
-from motor_alertas.dominio.tipos import AvisoPendiente, GrupoAvisos, TipoAviso
-
-
-TIPOS_DE_ACCION = frozenset({TipoEnvio.ABRE, TipoEnvio.ESCALA, TipoEnvio.SUBE})
+from motor_alertas.dominio.tipos import AvisoPendiente, GrupoAvisos, NombreZona, TipoAviso
 
 
 def filtrar_por_memoria(grupo: GrupoAvisos, previos: tuple[EnvioCanal, ...]) -> GrupoAvisos:
-    """Quita los avisos cuya zona, nivel y pago destino ya se publicaron; un cierre nunca se quita.
+    """Quita los avisos que repiten zona, nivel y pago destino del envío más reciente de su zona.
 
-    Solo cuentan los envíos de acción (abre, escala, sube): un cierre o resumen previo no silencia nada."""
-    acciones = tuple(p for p in previos if p.tipo in TIPOS_DE_ACCION)
-    conservados = tuple(p for p in grupo.avisos if not _ya_publicado(p, acciones))
+    Un cierre nunca se quita, y tras un cierre publicado la reapertura sí se publica."""
+    ultimos = _ultimo_por_zona(previos)
+    conservados = tuple(p for p in grupo.avisos if not _repite(p, ultimos.get(p.aviso.zona)))
     return replace(grupo, avisos=conservados)
 
 
-def _ya_publicado(pendiente: AvisoPendiente, previos: tuple[EnvioCanal, ...]) -> bool:
+def _ultimo_por_zona(previos: tuple[EnvioCanal, ...]) -> Mapping[NombreZona, EnvioCanal]:
+    """El envío más reciente de cada zona; el resumen no es de ninguna zona."""
+    por_fecha = sorted(previos, key=attrgetter("publicado_en"))
+    return {p.zona: p for p in por_fecha if p.tipo is not TipoEnvio.RESUMEN}
+
+
+def _repite(pendiente: AvisoPendiente, ultimo: EnvioCanal | None) -> bool:
     aviso = pendiente.aviso
-    if aviso.tipo is TipoAviso.CIERRA:
+    if ultimo is None or ultimo.tipo is TipoEnvio.CIERRA or aviso.tipo is TipoAviso.CIERRA:
         return False
-    return any(
-        p.zona == aviso.zona and p.nivel == aviso.nivel and p.pago_a == aviso.pago_a
-        for p in previos
-    )
+    return ultimo.nivel == aviso.nivel and ultimo.pago_a == aviso.pago_a

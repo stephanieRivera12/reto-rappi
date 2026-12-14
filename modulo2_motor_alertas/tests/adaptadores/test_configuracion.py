@@ -106,6 +106,8 @@ def test_el_entorno_del_proceso_gana_sobre_el_env(tmp_path, monkeypatch):
 
 ENTORNO_SIN_NIVELES = {k: v for k, v in ENTORNO_VALIDO.items() if k != "NIVELES_RIESGO"}
 TODOS_ACTIVOS_JSON = '"MEDIO": true, "ALTO": true, "CRITICO": true'
+PROFUNDIDAD_QUE_DESBORDA_LA_PILA = 500_000
+JSON_ANIDADO = "[" * PROFUNDIDAD_QUE_DESBORDA_LA_PILA + "]" * PROFUNDIDAD_QUE_DESBORDA_LA_PILA
 
 
 def test_sin_niveles_riesgo_quedan_los_cuatro_activos(raiz):
@@ -128,6 +130,7 @@ def test_niveles_riesgo_con_bajo_desactivado(raiz):
     ("valor", "motivo"),
     [
         ('{"BAJO": true', "no es un JSON válido"),
+        pytest.param(JSON_ANIDADO, "no es un JSON válido", id="anidado-que-desborda-la-pila"),
         ("[true]", "debe ser un objeto con los niveles BAJO, MEDIO, ALTO, CRITICO"),
         (
             '{"BAJO": true, ' + TODOS_ACTIVOS_JSON + ', "EXTREMO": true}',

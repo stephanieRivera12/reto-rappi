@@ -203,7 +203,8 @@ def _riesgos_validos(variable: str) -> Callable[[str], tuple[Riesgo, ...]]:
     def validar(texto: str) -> tuple[Riesgo, ...]:
         try:
             activos = json.loads(texto)
-        except json.JSONDecodeError:
+        # Un JSON muy anidado desborda la pila del decodificador en lugar de dar JSONDecodeError.
+        except (json.JSONDecodeError, RecursionError):
             raise _invalida(variable, "no es un JSON válido") from None
         if not isinstance(activos, dict):
             raise _invalida(

@@ -1,6 +1,7 @@
 """Formato único de cifras y etiquetas: lo comparten plantilla, cifras y datos del LLM."""
 
 from datetime import date, datetime, timedelta
+from enum import StrEnum
 
 from agente_telegram.dominio.intensidad import banda_de
 from agente_telegram.dominio.tipos import ContextoGrupo, EventosSimilares, ImpactoDia
@@ -64,10 +65,34 @@ def cierra(aviso: Aviso) -> bool:
     return aviso.tipo is TipoAviso.CIERRA
 
 
-def intensidad(aviso: Aviso) -> str:
-    """Palabra de intensidad; vacía si no llueve."""
+class AccionAviso(StrEnum):
+    """Qué debe hacer la persona con el pago; valores tal como viajan al LLM."""
+
+    VOLVER = "volver"
+    MANTENER = "mantener"
+    SUBIR_TOPE = "subir_tope"
+    SUBIR = "subir"
+
+    @property
+    def muestra_pago_a(self) -> bool:
+        """El mensaje nombra el pago nuevo (al subir o al volver)."""
+        return self is not AccionAviso.MANTENER
+
+
+def accion_de(aviso: Aviso) -> AccionAviso:
+    if cierra(aviso):
+        return AccionAviso.VOLVER
+    if not aviso.nivel.sube_pago:
+        return AccionAviso.MANTENER
+    if aviso.nivel is NivelRiesgo.CRITICO:
+        return AccionAviso.SUBIR_TOPE
+    return AccionAviso.SUBIR
+
+
+def intensidad(aviso: Aviso) -> str | None:
+    """Palabra de intensidad; None si no llueve."""
     banda = banda_de(aviso.mm)
-    return banda.value if banda else ""
+    return banda.value if banda else None
 
 
 def historico_de(contexto: ContextoGrupo, aviso: Aviso) -> EventosSimilares | None:

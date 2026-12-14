@@ -1,7 +1,18 @@
-from fabrica_avisos_agente import SIN_CONTEXTO, aviso, contexto_santiago, grupo, impacto, impacto_dia
+import re
+
+import pytest
+from fabrica_avisos_agente import (
+    SIN_CONTEXTO,
+    aviso,
+    contexto_santiago,
+    grupo,
+    impacto,
+    impacto_dia,
+)
 
 from agente_telegram.dominio.cifras import cifras_esperadas, cifras_resumen
 from agente_telegram.dominio.datos_llm import datos_alerta, datos_resumen
+from agente_telegram.dominio.plantilla import plantilla, plantilla_resumen
 from motor_alertas.dominio.tipos import Modo, NivelRiesgo, TipoAviso
 
 
@@ -24,7 +35,7 @@ def test_cifras_cierra_no_exige_hora_ni_secundarias():
 
     cifras = cifras_esperadas(grupo(cierre), SIN_CONTEXTO)
 
-    assert _textos(cifras, True) == {"Santiago", "ALTO", "78", "55"}
+    assert _textos(cifras, True) == {"Santiago", "78", "55"}
 
 
 def test_cifras_medio_no_exige_pago_a():
@@ -151,20 +162,76 @@ def test_datos_resumen_vivo_pone_null_en_ratio_real():
     assert datos["totales"] == {"alertas": "1", "saturaron": None, "falsos_positivos": "1"}
 
 
-def test_cada_cifra_esperada_aparece_en_la_plantilla():
-    from agente_telegram.dominio.plantilla import plantilla, plantilla_resumen
 
-    avisos = (
-        aviso(),
-        aviso(zona="B", nivel=NivelRiesgo.CRITICO, pago_a=97, mm=9.0, secundarias=()),
-        aviso(zona="C", nivel=NivelRiesgo.MEDIO, pago_a=None, mm=1.0),
-        aviso(zona="D", tipo=TipoAviso.CIERRA, pago_de=78, pago_a=55),
-    )
-    g = grupo(*avisos)
-    texto = plantilla(g, contexto_santiago())
-    dia = impacto_dia(impacto(), impacto(zona="Cumbres", real_mm=0.0, falso_positivo=True, saturo=False))
 
-    faltan = [c for c in cifras_esperadas(g, contexto_santiago()) if c.texto not in texto]
-    faltan_resumen = [c for c in cifras_resumen(dia) if c.texto not in plantilla_resumen(dia)]
+def _aparece(texto: str, en: str) -> bool:
+    """Coincidencia de token completo: un número no cuenta dentro de otro número o fecha."""
+    patron = rf"(?<![\w.,/:]){re.escape(texto)}(?![\w/:]|[.,]\d)"
+    return re.search(patron, en) is not None
 
-    assert faltan == [] and faltan_resumen == []
+
+def _grupos_sueltos():
+    return {
+        "abre_alto": (grupo(aviso()), contexto_santiago()),
+        "alto_sin_eventos": (grupo(aviso()), SIN_CONTEXTO),
+        "escala": (grupo(aviso(tipo=TipoAviso.ESCALA, nivel_anterior=NivelRiesgo.MEDIO)), SIN_CONTEXTO),
+        "critico": (grupo(aviso(nivel=NivelRiesgo.CRITICO, pago_a=97, mm=9.0, secundarias=())), SIN_CONTEXTO),
+        "medio": (grupo(aviso(nivel=NivelRiesgo.MEDIO, pago_a=None, mm=1.0)), SIN_CONTEXTO),
+        "cierra": (grupo(aviso(tipo=TipoAviso.CIERRA, pago_de=78, pago_a=55)), SIN_CONTEXTO),
+    }
+
+
+@pytest.mark.parametrize("nombre", list(_grupos_sueltos()))
+def test_cada_cifra_esperada_aparece_en_su_bloque(nombre):
+    g, contexto = _grupos_sueltos()[nombre]
+    texto = plantilla(g, contexto)
+
+    faltan = [c for c in cifras_esperadas(g, contexto) if not _aparece(c.texto, texto)]
+
+    assert faltan == []
+
+
+def test_cifras_cierra_solo_pide_lo_que_el_renglon_imprime():
+    cierre = aviso(tipo=TipoAviso.CIERRA, pago_de=78, pago_a=55)
+
+    textos = _textos(cifras_esperadas(grupo(cierre), SIN_CONTEXTO), True)
+
+    assert textos == {"Santiago", "78", "55"}
+
+
+def _dias():
+    return {
+        "repeticion": impacto_dia(impacto(), impacto(zona="Cumbres", real_mm=0.0, falso_positivo=True, saturo=False)),
+        "vivo": impacto_dia(impacto(real_ratio=None, saturo=None), con_ratio_real=False),
+        "sin_alertas": impacto_dia(),
+    }
+
+
+@pytest.mark.parametrize("nombre", list(_dias()))
+def test_cada_cifra_del_resumen_aparece_en_su_texto(nombre):
+    dia = _dias()[nombre]
+    texto = plantilla_resumen(dia)
+
+    faltan = [c for c in cifras_resumen(dia) if not _aparece(c.texto, texto)]
+
+    assert faltan == []
+
+
+def test_cifras_resumen_sin_alertas_solo_pide_la_fecha():
+    assert _textos(cifras_resumen(impacto_dia()), True) == {"12/03"}
+
+
+def test_datos_alerta_intensidad_null_sin_lluvia():
+    datos = datos_alerta(grupo(aviso(mm=0.0)), SIN_CONTEXTO)
+
+    assert datos["bloques"][0]["intensidad_lluvia"] is None
+
+
+def test_datos_resumen_modo_vivo_decide_los_nulls():
+    dia = impacto_dia(impacto())  # el impacto trae ratio real, pero el modo es vivo
+
+    datos = datos_resumen(dia, Modo.VIVO)
+
+    assert datos["alertas"][0]["ratio_real"] is None
+    assert datos["alertas"][0]["saturo"] is None
+    assert datos["totales"]["saturaron"] is None

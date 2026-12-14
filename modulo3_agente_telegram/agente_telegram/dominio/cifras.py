@@ -4,6 +4,7 @@ from collections.abc import Iterable
 
 from agente_telegram.dominio.formato import (
     ETIQUETA_NIVEL,
+    accion_de,
     cierra,
     fecha,
     hora,
@@ -38,20 +39,18 @@ def cifras_esperadas(grupo: GrupoAvisos, contexto: ContextoGrupo) -> tuple[Cifra
 
 def _cifras_aviso(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> Iterable[Cifra]:
     yield _obligatoria("zona", aviso.zona)
-    yield _obligatoria("nivel", ETIQUETA_NIVEL[aviso.nivel])
     yield _obligatoria("pago_de", mxn(aviso.pago_de))
-    if cierra(aviso):
+    if accion_de(aviso).muestra_pago_a:
         yield _obligatoria("pago_a", mxn(aviso.pago_a))
-        return
-    yield from _cifras_vigentes(grupo, aviso, contexto)
+    if not cierra(aviso):
+        yield from _cifras_vigentes(grupo, aviso, contexto)
 
 
 def _cifras_vigentes(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> Iterable[Cifra]:
-    if aviso.nivel.sube_pago:
-        yield _obligatoria("pago_a", mxn(aviso.pago_a))
+    yield _obligatoria("nivel", ETIQUETA_NIVEL[aviso.nivel])
     yield _obligatoria("hora_limite", hora(hora_limite(grupo.revision_en, aviso)))
-    if intensidad(aviso):
-        yield _obligatoria("intensidad", intensidad(aviso))
+    if (palabra := intensidad(aviso)) is not None:
+        yield _obligatoria("intensidad", palabra)
     yield from (_obligatoria("secundaria", zona) for zona in aviso.secundarias)
     yield _opcional("mm", mm(aviso.mm))
     yield _opcional("ratio", ratio(aviso.ratio))
@@ -63,12 +62,12 @@ def _cifras_vigentes(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) 
 
 
 def cifras_resumen(impacto: ImpactoDia) -> tuple[Cifra, ...]:
-    encabezado = (
-        _obligatoria("fecha", fecha(impacto.fecha)),
-        _obligatoria("alertas", str(len(impacto.impactos))),
-    )
+    fecha_resumen = _obligatoria("fecha", fecha(impacto.fecha))
+    if not impacto.impactos:
+        return (fecha_resumen,)
+    total = _obligatoria("alertas", str(len(impacto.impactos)))
     alertas = (c for i in impacto.impactos for c in _cifras_alerta_dia(i, impacto.con_ratio_real))
-    return (*encabezado, *alertas, *_cifras_totales(impacto))
+    return (fecha_resumen, total, *alertas, *_cifras_totales(impacto))
 
 
 def _cifras_alerta_dia(impacto: ImpactoAlerta, con_ratio_real: bool) -> Iterable[Cifra]:

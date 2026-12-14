@@ -4,6 +4,8 @@ from collections.abc import Iterable
 
 from agente_telegram.dominio.formato import (
     ETIQUETA_NIVEL,
+    AccionAviso,
+    accion_de,
     ICONO_NIVEL,
     cierra,
     fecha,
@@ -24,7 +26,7 @@ from agente_telegram.dominio.tipos import (
     ImpactoDia,
     TextoMensaje,
 )
-from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, NivelRiesgo, TipoAviso
+from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, TipoAviso
 
 SEPARADOR_BLOQUES = "\n\n"
 SEPARADOR_LINEAS = "\n"
@@ -72,9 +74,10 @@ def _titulo(aviso: Aviso) -> str:
 
 
 def _accion(aviso: Aviso, limite: str) -> str:
-    if not aviso.nivel.sube_pago:
+    accion = accion_de(aviso)
+    if accion is AccionAviso.MANTENER:
         return f"Mantén earnings en {mxn(aviso.pago_de)} MXN y vigila hasta las {limite}"
-    tope = " (tope)" if aviso.nivel is NivelRiesgo.CRITICO else ""
+    tope = " (tope)" if accion is AccionAviso.SUBIR_TOPE else ""
     return (
         f"Sube earnings de {mxn(aviso.pago_de)} a {mxn(aviso.pago_a)} MXN{tope} "
         f"antes de las {limite}"

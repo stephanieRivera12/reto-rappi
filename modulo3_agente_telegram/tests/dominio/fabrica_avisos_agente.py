@@ -11,8 +11,8 @@ from agente_telegram.dominio.tipos import (
     RealDeHora,
 )
 from motor_alertas.dominio.tipos import (
-    AvisoPendiente,
     Aviso,
+    AvisoPendiente,
     GrupoAvisos,
     MmPorHora,
     Mxn,

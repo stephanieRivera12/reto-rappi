@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from agente_telegram.dominio.formato import (
     ETIQUETA_NIVEL,
+    accion_de,
     cierra,
     fecha,
     hora,
@@ -19,22 +20,7 @@ from agente_telegram.dominio.formato import (
 from agente_telegram.dominio.tipos import ContextoGrupo, ImpactoAlerta, ImpactoDia
 from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, Modo, NivelRiesgo
 
-ACCION_VOLVER = "volver"
-ACCION_MANTENER = "mantener"
-ACCION_SUBIR_TOPE = "subir_tope"
-ACCION_SUBIR = "subir"
-
 Datos = Mapping[str, object]
-
-
-def accion_de(aviso: Aviso) -> str:
-    if cierra(aviso):
-        return ACCION_VOLVER
-    if not aviso.nivel.sube_pago:
-        return ACCION_MANTENER
-    if aviso.nivel is NivelRiesgo.CRITICO:
-        return ACCION_SUBIR_TOPE
-    return ACCION_SUBIR
 
 
 def datos_alerta(grupo: GrupoAvisos, contexto: ContextoGrupo) -> Datos:
@@ -49,7 +35,7 @@ def _bloque_cierra(aviso: Aviso) -> Datos:
         "zona": aviso.zona,
         "aviso": aviso.tipo.value,
         "nivel": ETIQUETA_NIVEL[aviso.nivel],
-        "accion": accion_de(aviso),
+        "accion": accion_de(aviso).value,
         "pago_de": mxn(aviso.pago_de),
         "pago_a": mxn(aviso.pago_a),
     }
@@ -76,7 +62,7 @@ def _campos_comunes(aviso: Aviso) -> Datos:
         "aviso": aviso.tipo.value,
         "nivel": ETIQUETA_NIVEL[aviso.nivel],
         "nivel_anterior": _etiqueta_o_none(aviso.nivel_anterior),
-        "accion": accion_de(aviso),
+        "accion": accion_de(aviso).value,
         "pago_de": mxn(aviso.pago_de),
         "pago_a": None if aviso.pago_a is None else mxn(aviso.pago_a),
     }
@@ -97,7 +83,7 @@ def _historico(contexto: ContextoGrupo, aviso: Aviso) -> Datos | None:
 
 
 def datos_resumen(impacto: ImpactoDia, modo: Modo) -> Datos:
-    con_real = impacto.con_ratio_real
+    con_real = modo is not Modo.VIVO
     return {
         "tipo": "resumen",
         "fecha": fecha(impacto.fecha),

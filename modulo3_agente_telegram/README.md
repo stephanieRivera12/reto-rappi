@@ -1,0 +1,258 @@
+# Módulo 3 · agente de Telegram
+
+Publica en un grupo de Telegram los avisos de lluvia del Módulo 2, redactados por **Gemini Flash**
+para leerse en 10 segundos. El LLM solo redacta: cada número del mensaje sale del motor, del
+histórico del Excel o del impacto real, y el código lo comprueba antes de enviar. Si el LLM falla o
+cambia un dato, se envía una plantilla fija con los mismos datos.
+
+Además:
+
+- **Contexto histórico**: cuántas horas parecidas de marzo de 2024 (misma zona, franja y banda de
+  lluvia) se saturaron.
+- **Memoria**: no repite un bloque de la misma zona, nivel y pago dentro de `VENTANA_MEMORIA_MIN`.
+- **Resumen diario**: lo proyectado frente a lo que pasó, una vez al día.
+- **Alucinaciones**: cada texto rechazado queda en la tabla `alucinaciones` de la base del Módulo 2.
+
+## 1. Preparación
+
+Todo se ejecuta desde la raíz del repositorio, con el entorno ya instalado (`uv sync`) y el
+`.env` del Módulo 2 creado (ver el [README raíz](../README.md)).
+
+### Crear el bot (BotFather)
+
+1. En Telegram, abre una conversación con `@BotFather` y envía `/newbot`.
+2. Elige el nombre y el usuario del bot (debe terminar en `bot`).
+3. BotFather responde con el **token** (`<número>:<texto>`). Es secreto: va solo en el `.env`.
+
+### Obtener el `chat_id` del grupo
+
+1. Crea el grupo y agrega al bot como miembro.
+2. Escribe cualquier mensaje en el grupo.
+3. Abre en el navegador `https://api.telegram.org/bot<TOKEN>/getUpdates` y busca `"chat":{"id":…}`.
+   Los grupos tienen un id negativo que suele empezar con `-100`.
+
+Esa URL lleva el token: no la compartas ni la pegues en capturas.
+
+### Crear las claves de Gemini (AI Studio)
+
+En [Google AI Studio](https://aistudio.google.com/) crea **dos proyectos** y una clave en cada uno:
+
+- **Desarrollo**: para pruebas y ensayos.
+- **Demo**: solo para la presentación.
+
+La cuota gratuita es por proyecto. Con dos proyectos, las pruebas no gastan la cuota de la demo. El
+código solo ve `GEMINI_API_KEY`: para cambiar de proyecto se cambia la clave en el `.env`.
+
+**Modelo**: `GEMINI_MODELO` debe ser un modelo **Flash de la familia Gemini 3 o posterior**. El
+adaptador pide `thinking_level="minimal"` para bajar latencia y costo, y ese parámetro solo existe
+desde Gemini 3 (Gemini 2.5 usa `thinking_budget` y rechazaría la llamada).
+
+> **TODO (antes de la demo):** confirmar en AI Studio el nombre exacto del modelo Flash vigente y
+> ponerlo en `GEMINI_MODELO`. El `.env.example` trae `gemini-3-flash-preview` como punto de partida.
+
+### Configurar el `.env`
+
+```bash
+cp modulo3_agente_telegram/.env.example modulo3_agente_telegram/.env
+```
+
+Llena `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `GEMINI_API_KEY`. El agente lee los dos `.env`
+(el del Módulo 2 para el motor y este para el agente); las variables del proceso ganan a ambos.
+
+| Variable | Ejemplo | Validación |
+|---|---|---|
+| `CANAL` | `telegram` | `telegram` o `consola` (imprime en vez de enviar) |
+| `TELEGRAM_BOT_TOKEN` | — (secreto) | obligatoria con `CANAL=telegram`; formato `<número>:<texto>` |
+| `TELEGRAM_CHAT_ID` | `-1001234567890` | obligatoria con `CANAL=telegram`; entero con signo |
+| `TELEGRAM_URL` | `https://api.telegram.org` | https (http solo hacia localhost) |
+| `GEMINI_API_KEY` | — (secreto) | obligatoria |
+| `GEMINI_MODELO` | Flash de Gemini 3+ | no vacío |
+| `GEMINI_URL` | `https://generativelanguage.googleapis.com` | https (http solo hacia localhost) |
+| `TIEMPO_ESPERA_LLM_S` | `10` | mayor que 0 y hasta 60 |
+| `REINTENTOS_LLM`, `REINTENTOS_TELEGRAM` | `3` | 0 a 5 |
+| `BACKOFF_BASE_S` | `1` | mayor que 0 y hasta 10 |
+| `BACKOFF_MAX_S` | `16` | al menos `BACKOFF_BASE_S` y hasta 60 |
+| `VENTANA_MEMORIA_MIN` | `90` | 0 a 1440 (0 apaga la memoria) |
+| `HORA_RESUMEN` | `23` | 0 a 23 |
+
+Una variable ausente o inválida detiene el arranque con una línea que la nombra (código 2). Los
+secretos nunca se imprimen, ni en ese error.
+
+## 2. Comandos
+
+```bash
+uv run python modulo3_agente_telegram/agente.py <comando>
+```
+
+| Comando | Qué hace |
+|---|---|
+| `probar` | Envía un mensaje de prueba fijo y hace una redacción mínima con Gemini. Dice qué funcionó |
+| `repetir --desde … --hasta …` | Repite horas de marzo de 2024 con la lluvia del Excel y **envía mensajes reales**. Al final envía el resumen de cada fecha del rango |
+| `revisar` | Una revisión con el pronóstico de Open-Meteo; envía lo que haya |
+| `servir [--ciclos N]` | Revisa cada `FRECUENCIA_MIN` minutos y envía el resumen del día al pasar `HORA_RESUMEN`. Exige `MODO=vivo` |
+| `resumen --fecha AAAA-MM-DD` | Envía el resumen de un día (vivo o repetición según `MODO`) |
+
+Códigos de salida, los mismos del Módulo 2: **0** todo bien; **1** la revisión no tuvo dato, el
+canal no pudo publicar o `probar` encontró un fallo; **2** configuración o paso 0 inválidos;
+**3** falló la base de datos o el disco. Un fallo de Gemini no cambia el código: se envía la
+plantilla. Si Telegram falla, el aviso queda pendiente y se reintenta en el siguiente ciclo.
+
+## 3. Ensayo con `probar`
+
+```bash
+uv run python modulo3_agente_telegram/agente.py probar
+```
+
+```
+Telegram: ok
+Gemini: ok (<modelo>)
+```
+
+Si algo falla, la línea dice el motivo sin secretos, por ejemplo
+`Gemini: falló (error de la API de Gemini: 401)` (clave inválida) o
+`Telegram: falló (Telegram rechazó el mensaje: 400)` (`chat_id` equivocado). Con `CANAL=consola`
+la primera línea es `Consola: ok`.
+
+## 4. Guion de la demo
+
+La demo no depende de que llueva ese día: repite una tarde de lluvia real de marzo de 2024.
+
+1. `probar` unos minutos antes (con la clave del proyecto **demo**).
+2. Mostrar el grupo de Telegram vacío.
+3. Ejecutar:
+
+   ```bash
+   uv run python modulo3_agente_telegram/agente.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
+   ```
+
+4. En el grupo llegan las aperturas de las 19:00, las escaladas y subidas de las 20:00 y 21:00, y
+   al final el resumen del 12/03.
+5. Mostrar en la base las alucinaciones (si hubo) y en `modulo2_motor_alertas/datos/repeticion.log`
+   el origen de cada texto (`llm`, `llm_corregido`, `plantilla_alucinacion`, `plantilla_fallo_llm`).
+
+Un bloque se ve así (plantilla de respaldo, misma forma que pide el prompt):
+
+```
+🔴 ALTO · Santiago · lluvia moderada
+Sube earnings de 55 a 79 MXN antes de las 19:00
+Lluvia 2.9 mm/h en 1 h · ratio ~2.7 (se saturó en 5 de 10 horas parecidas de marzo)
+```
+
+## 5. Bandas de lluvia
+
+La intensidad sigue la clasificación de la OMM: **ligera** menos de 2.5 mm/h, **moderada** de 2.5
+a 7.6 mm/h, **fuerte** 7.6 mm/h o más. Es una palabra obligatoria del mensaje: el LLM no puede
+convertir una lluvia ligera en "tormenta".
+
+En el Excel (`PRECIPITATION_MM`, igual en toda la ciudad) hay 44 horas con lluvia de 720, en 14
+días: 18 ligeras, 17 moderadas y 9 fuertes (máximo 10.3 mm/h). Las tres bandas quedan con
+muestras parecidas, así que el dato histórico de "horas parecidas" casi siempre existe. Si una
+combinación de zona, franja y banda tiene menos de 3 horas, el mensaje omite ese dato.
+
+## 6. Costo
+
+- **Plan gratuito de Gemini: $0.** Es el plan que usa el proyecto.
+- **Con facturación**, el costo por alerta es:
+
+  ```
+  costo por alerta = (tokens de entrada × precio de entrada + tokens de salida × precio de salida) / 1 000 000
+  ```
+
+  Los tokens salen de una corrida real: cada evento `enviado` del registro guarda `tokens_entrada`
+  y `tokens_salida` del mensaje (incluye los borradores rechazados) y sus `zonas`. Tras correr
+  `repetir` con Gemini, los tokens medios por alerta (por bloque de zona) son:
+
+  ```bash
+  uv run python -c "import json; e=[x for x in map(json.loads, open('modulo2_motor_alertas/datos/repeticion.log')) if x.get('evento')=='enviado']; n=sum(len(x['zonas']) for x in e); print(sum(x['tokens_entrada'] for x in e)/n, sum(x['tokens_salida'] for x in e)/n)"
+  ```
+
+  El precio por millón de tokens se consulta ese día en la página de precios de Gemini.
+
+| Dato | Valor |
+|---|---|
+| Tokens medios de entrada por alerta | *pendiente de completar tras la corrida real* |
+| Tokens medios de salida por alerta | *pendiente de completar tras la corrida real* |
+| Precio de entrada y de salida (USD por millón) | *pendiente de completar tras la corrida real (fecha de consulta del precio: —)* |
+| Costo por alerta | *pendiente de completar tras la corrida real* |
+
+El diseño estima ~600 tokens de sistema más ~150 por zona de entrada y ~70 por zona de salida; la
+tabla debe llenarse con los tokens medidos, no con esta estimación.
+
+## 7. Decisiones técnicas
+
+- **Gemini Flash en el plan gratuito.** Redactar un aviso corto no necesita un modelo grande: Flash
+  es rápido y la demo cuesta $0. La cuota es por proyecto, por eso hay dos claves.
+- **El LLM solo redacta, no decide.** El motor (Módulo 2) decide nivel, pago y hora; el LLM pone
+  esos datos en palabras. `verificar` comprueba que estén todos y que no haya números de más.
+  Si falla, hay un reintento diciéndole qué corregir y, si vuelve a fallar, la plantilla.
+- **LangChain solo en el borde.** Se usa en un archivo (`adaptadores/llm_langchain.py`) para el
+  prompt y el cliente de Gemini. No hay agentes ni herramientas: el flujo es fijo y verificable.
+  El dominio y la aplicación no conocen LangChain; cambiar de modelo es cambiar un adaptador.
+  LangSmith está apagado (no se envía nada a terceros).
+- **Reintentos con backoff exponencial** (1, 2, 4 s… sin pasar `BACKOFF_MAX_S`) para cuota, 5xx,
+  red y tiempo agotado. Los 400, 401 y 403 no se reintentan.
+- **Telegram en texto plano**, sin `parse_mode`: un carácter del LLM no puede romper el envío.
+
+Trade-offs:
+
+- Dependemos de la cuota gratuita. Si se agota, el mensaje sale igual con la plantilla, que es
+  correcta pero menos natural.
+- La verificación es estricta: puede rechazar un texto bueno que escriba un número de otra forma.
+  Se prefiere un rechazo de más a publicar un número inventado.
+- Cada revisión con avisos hace al menos una llamada al LLM: unos segundos más por ciclo.
+
+## 8. Preguntas frecuentes
+
+**¿Cómo manejan los falsos positivos?** El resumen diario compara cada alerta con lo que pasó: en
+repetición, lluvia y ratio reales del Excel; en vivo, la lluvia ya observada de Open-Meteo
+(`past_days`), que muestra cuándo se pronosticó lluvia que no cayó. En vivo no hay ratio real (no
+tenemos pedidos) y el mensaje lo dice.
+
+**¿Y la fatiga de alertas?** Varias capas: el motor solo avisa al cambiar algo (abrir, escalar,
+subir 5 MXN o más, cerrar); la memoria del agente silencia repeticiones dentro de la ventana; los
+niveles se activan por separado (`NIVELES_RIESGO`, p. ej. sin BAJO las lloviznas no avisan); y
+cada zona ocupa como mucho 4 líneas, con la acción en la segunda.
+
+**¿Cómo escala a otras ciudades?** Las zonas, sus coordenadas y sus parámetros son datos (Excel y
+JSON del Módulo 1), no código. El agente no sabe de Monterrey: redacta lo que el motor le pasa.
+Para otra ciudad se corre el Módulo 1 con sus datos, se carga su base y se apunta el bot a su
+grupo. Hoy falta generalizar la zona horaria, fija en `America/Monterrey`.
+
+## 9. Bonus: nivel distinto por zona con la misma lluvia
+
+La lluvia es la misma en toda la ciudad, pero cada zona reacciona distinto. El Módulo 1 calcula
+por zona cuánto sube el ratio por cada mm/h (pendiente) y el motor la usa para el nivel. Ejemplo
+real de la demo, el 12/03 a las 19:00 con 2.9 mm/h:
+
+| Zona | Pendiente en hora pico (ratio por mm/h) | Ratio base a las 19 h | Ratio proyectado | Nivel y acción |
+|---|---|---|---|---|
+| Santiago | 0.32 | 1.78 | ~2.7 | 🔴 ALTO: subir de 55 a 79 MXN |
+| Cumbres Poniente | 0.075 | 1.55 | ~1.8 | 🟡 MEDIO: mantener 55 MXN y vigilar |
+
+Pendientes y bases de `modulo1_diagnostico/salidas/parametros_modulo2.json`; ratios y acciones de
+la corrida de `repetir` sobre ese día.
+
+## 10. Limitaciones y qué haríamos con más tiempo
+
+- **Un solo mes de datos.** El histórico de "horas parecidas" tiene pocas horas por combinación
+  (en la demo, de 6 a 10). Con más meses, el dato sería más firme.
+- **En repetición el pronóstico es la lluvia real**, así que el resumen nunca muestra falsos
+  positivos de lluvia. Con más tiempo usaríamos los pronósticos históricos de Open-Meteo para
+  medir el error real del pronóstico.
+- **El ratio real ya incluye el pago que se aplicó ese día.** En la demo del 12/03 el ratio real
+  quedó entre ~1.0 y ~1.5 mientras el proyectado iba de ~1.8 a ~4.1: no se puede leer como error
+  del motor ni como efecto de la alerta, porque no sabemos qué habría pasado sin ese pago.
+- **La verificación compara texto**: no entiende sinónimos de números ("setenta y nueve"). Con más
+  tiempo mediríamos la tasa de rechazo con la tabla `alucinaciones` y ajustaríamos el prompt.
+- **El bot solo envía.** No recibe respuestas del manager (p. ej. confirmar que subió el pago);
+  sería el siguiente paso para cerrar el ciclo.
+- **Un proceso por base**, como el Módulo 2. Sin despliegue en la nube.
+
+## 11. Pruebas
+
+```bash
+uv run pytest modulo3_agente_telegram/tests   # pruebas del agente (Gemini y Telegram simulados en local)
+uv run pytest                                  # los tres módulos
+```
+
+Las pruebas no llaman a Gemini ni a Telegram reales: un servidor HTTP local hace de ambos.

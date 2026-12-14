@@ -171,3 +171,83 @@ class EntradaMotor:
     pronostico: Pronostico
     abiertas: Mapping[NombreZona, Alerta]
     ahora: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class FuncionZona:
+    """Función de ratio de una zona tal como la entrega el Módulo 1 (sin geografía)."""
+
+    base_por_hora: tuple[Ratio, ...]
+    horas_pico: frozenset[int]
+    pendiente_pico: float
+    pendiente_fuera_pico: float
+    secundarias: tuple[NombreZona, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DatosModulo1:
+    parametros: ParametrosModulo1
+    funciones: Mapping[NombreZona, FuncionZona]
+
+
+@dataclass(frozen=True, slots=True)
+class ZonaGeografica:
+    nombre: NombreZona
+    lat: float
+    lon: float
+    poligono_wkt: str
+    reparada: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoPendiente:
+    """Aviso guardado en la bandeja; `id_mensaje` viaja para descartar duplicados."""
+
+    id_mensaje: int
+    revision_en: datetime
+    aviso: Aviso
+
+
+@dataclass(frozen=True, slots=True)
+class GrupoAvisos:
+    """Avisos de una misma revisión: se emiten como un solo mensaje."""
+
+    revision_en: datetime
+    avisos: tuple[AvisoPendiente, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class EntradaRegistro:
+    """Una línea de auditoría; `decision` y `origen` son None si no hubo decisión."""
+
+    revision_en: datetime
+    hora_objetivo: datetime
+    origen: OrigenPronostico | None
+    decision: Decision | None
+    evento: str
+
+
+@dataclass(frozen=True, slots=True)
+class ResumenPreparacion:
+    version_bd: int
+    zonas: int
+    poligonos_reparados: tuple[NombreZona, ...]
+    version_esquema: str
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoRevision:
+    hora_objetivo: datetime
+    decisiones: tuple[Decision, ...]
+    sin_dato: bool
+
+    @property
+    def avisos(self) -> tuple[Aviso, ...]:
+        """Avisos que produjeron las decisiones, en el orden de las zonas."""
+        return tuple(d.aviso for d in self.decisiones if d.aviso is not None)
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoDespacho:
+    enviados: int
+    pendientes: int

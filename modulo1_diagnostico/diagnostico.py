@@ -44,6 +44,7 @@ NIVELES = ("Normal", "Recargo", "Alto")
 CORTES_NIVEL = (64.0, 79.5)                 # Normal ≤ 64.0 < Recargo ≤ 79.5 < Alto
 HUECO_EARNINGS = (61.0, 67.0)               # no hay pagos dentro del intervalo abierto
 RATIO_SALUDABLE = CORTES_RATIO[1:3]         # [0.9, 1.2]: ratio Saludable
+CATEGORIAS_RATIO = ("Sobre-oferta", "Holgura", "Saludable", "Zona de riesgo", "Saturación")   # en el orden de CORTES_RATIO
 N_BINS_HISTOGRAMA = 50
 JITTER_HORA = 0.32                          # separación horizontal de los puntos de la dispersión
 FRECUENCIA_HORA_PICO = 0.3
@@ -2169,6 +2170,32 @@ def registrar_reporte():
     registrar("reporte.hora_inicial", int(d.HOUR.min()))
     registrar("reporte.hora_final", int(d.HOUR.max()))
     registrar("reporte.tipo_umbral", hallazgos["P3.tipo_umbral"].replace("_", " "))
+
+    # Tabla de categorías del ratio: cortes de la configuración y zona-horas y pedidos del mes en cada una.
+    # Saludable incluye sus dos extremos; Saturación es la misma de todo el análisis (`d.sat`)
+    categoria = np.select([d.sat, d.ratio > RATIO_SALUDABLE[1], d.ratio >= RATIO_SALUDABLE[0], d.ratio >= CORTES_RATIO[0], d.ratio < CORTES_RATIO[0]],
+                          list(CATEGORIAS_RATIO)[::-1], default="")
+    for nombre, desde, hasta in zip(CATEGORIAS_RATIO, (None, *CORTES_RATIO), (*CORTES_RATIO, None)):
+        clave = "reporte.ratio." + re.sub(r"[ -]", "_", nombre.lower()).replace("ó", "o")
+        en_categoria = categoria == nombre
+        for extremo, valor in (("desde", desde), ("hasta", hasta)):
+            if valor is not None:                       # la primera categoría no tiene «desde» y la última no tiene «hasta»
+                registrar(f"{clave}.{extremo}", valor)
+        registrar(f"{clave}.zona_horas", int(en_categoria.sum()))
+        registrar(f"{clave}.pct_zona_horas", float(en_categoria.mean()))
+        registrar(f"{clave}.pedidos", int(d.ORDERS[en_categoria].sum()))
+        registrar(f"{clave}.pct_pedidos", float(d.ORDERS[en_categoria].sum() / d.ORDERS.sum()))
+
+    # Tabla de tramos de lluvia: cortes, zona-horas, horas de reloj (fecha-hora), días y fracción saturada
+    for tramo, desde, hasta in zip(TRAMOS, (0.0, 0.0, *CORTES_LLUVIA), (0.0, *CORTES_LLUVIA, None)):
+        clave, filas = f"reporte.lluvia.{tramo.lower()}", d[d.tramo == tramo]
+        for extremo, valor in (("desde", desde), ("hasta", hasta)):
+            if valor is not None:                       # Fuerte no tiene «hasta»
+                registrar(f"{clave}.{extremo}", valor)
+        registrar(f"{clave}.zona_horas", int(len(filas)))
+        registrar(f"{clave}.horas", int(filas.ts.nunique()))
+        registrar(f"{clave}.dias", int(filas.DATE.nunique()))
+        registrar(f"{clave}.pct_saturadas", float(filas.sat.mean()))
 
     escala = (float(np.floor(d.EARNINGS.min() / PASO_ESCALA_EARNINGS) * PASO_ESCALA_EARNINGS),
               float(np.ceil(d.EARNINGS.max() / PASO_ESCALA_EARNINGS) * PASO_ESCALA_EARNINGS))

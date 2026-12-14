@@ -208,6 +208,40 @@ def test_miniseries_dibujan_cada_dia_del_excel(diag, excel):
         assert dibujada == pytest.approx(_normalizada(series[clave]), abs=TOL_MINISERIE), nombre
 
 
+def _filas_de_tabla(dom, ident):
+    """Celdas de texto de cada fila con datos (sin la de encabezado) de la tabla que sigue al título `ident`."""
+    seccion = dom.por_id("definiciones")
+    tablas = [n for n in seccion.nodos() if n.tag == "table"]
+    tabla = tablas[["tabla-ratio", "tabla-lluvia"].index(ident)]
+    return [[c.texto().strip() for c in fila.hijos if isinstance(c, _Nodo) and c.tag == "td"]
+            for fila in tabla.nodos() if fila.tag == "tr" and any(isinstance(c, _Nodo) and c.tag == "td" for c in fila.hijos)]
+
+
+def test_tabla_de_categorias_del_ratio_coincide_con_el_excel(diag, excel):
+    esperado = recalculo.tabla_categorias_ratio(excel)
+    total_zh = len(excel["RAW_DATA"])
+    total_ped = int(excel["RAW_DATA"].ORDERS.sum())
+    filas = _filas_de_tabla(_dom(), "tabla-ratio")
+    assert [f[0] for f in filas] == list(recalculo.CATEGORIAS_RATIO)
+    rangos = ["< 0.5", "0.5 – 0.9", "0.9 – 1.2", "1.2 – 1.8", "> 1.8"]
+    for fila, rango in zip(filas, rangos):
+        zh, ped = esperado[fila[0]]
+        assert fila[1] == rango
+        assert fila[3] == f"{zh:,} ({zh / total_zh:.1%})"
+        assert fila[4] == f"{ped:,} ({ped / total_ped:.1%})"
+    assert sum(zh for zh, _ in esperado.values()) == total_zh
+
+
+def test_tabla_de_tramos_de_lluvia_coincide_con_el_excel(diag, excel):
+    esperado = recalculo.tabla_tramos_lluvia(excel)
+    filas = _filas_de_tabla(_dom(), "tabla-lluvia")
+    assert [f[0] for f in filas] == list(recalculo.TRAMOS)
+    rangos = ["0", "> 0 y ≤ 2.5", "> 2.5 y ≤ 7.6", "> 7.6"]
+    for fila, rango in zip(filas, rangos):
+        zh, horas, dias, pct = esperado[fila[0]]
+        assert fila[1:] == [rango, f"{zh:,}", f"{horas:,}", str(dias), f"{pct:.1%}"]
+
+
 # ---------------------------------------------------------------- marcadores y cifras (nivel 1)
 def test_reporte_sin_marcadores_sin_rellenar_ni_errores(diag):
     texto = _html()

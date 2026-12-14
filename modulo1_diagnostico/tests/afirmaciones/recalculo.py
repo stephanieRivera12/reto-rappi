@@ -916,3 +916,31 @@ def kpis_reporte(excel):
             "n_horas_pico": len(horas_pico(excel)), "dias": int(raw.DATE.nunique()),
             "mxn_ineficiente": cal["mxn_ineficiente"], "pct_ineficiente": cal["pct_ineficiente"], "mxn_extra_total": cal["mxn_extra_total"],
             "efecto_fuerte": efecto_lluvia(excel)["Fuerte"][:3]}
+
+
+# ---------------------------------------------------------------------------
+# Reporte · tablas de definiciones (copias propias de 1.1 y 1.3 del plan de análisis).
+CORTES_RATIO = (0.5, 0.9, 1.2, 1.8)
+CATEGORIAS_RATIO = ("Sobre-oferta", "Holgura", "Saludable", "Zona de riesgo", "Saturación")
+
+
+def tabla_categorias_ratio(excel):
+    """{categoría: (zona-horas, pedidos)}; Saludable incluye 0.9 y 1.2, Saturación es la de P1."""
+    raw = _con_saturacion(excel)
+    ratio = raw.ORDERS / raw.CONNECTED_RT.where(raw.CONNECTED_RT > 0)
+    mascaras = {
+        "Saturación": raw.sat,
+        "Zona de riesgo": ~raw.sat & (ratio > RATIO_SALUDABLE[1]),
+        "Saludable": ratio.between(*RATIO_SALUDABLE),
+        "Holgura": (ratio >= CORTES_RATIO[0]) & (ratio < RATIO_SALUDABLE[0]),
+        "Sobre-oferta": ratio < CORTES_RATIO[0],
+    }
+    return {c: (int(mascaras[c].sum()), int(raw.ORDERS[mascaras[c]].sum())) for c in CATEGORIAS_RATIO}
+
+
+def tabla_tramos_lluvia(excel):
+    """{tramo: (zona-horas, horas de reloj, días, fracción saturada)}."""
+    raw = _con_saturacion(excel)
+    tramo = _tramo(raw.PRECIPITATION_MM)
+    return {t: (int((tramo == t).sum()), int(raw[tramo == t][["DATE", "HOUR"]].drop_duplicates().shape[0]),
+                int(raw.DATE[tramo == t].nunique()), float(raw.sat[tramo == t].mean())) for t in TRAMOS}

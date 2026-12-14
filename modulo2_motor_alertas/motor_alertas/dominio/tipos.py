@@ -121,3 +121,53 @@ class Proyeccion:
     def es_seca(self) -> bool:
         """Sin lluvia: no hay alerta posible."""
         return self.mm == 0
+
+
+@dataclass(frozen=True, slots=True)
+class Alerta:
+    """Alerta abierta de una zona; `earnings_mxn` es None mientras esté en MEDIO."""
+
+    id: int | None
+    zona: NombreZona
+    nivel: NivelRiesgo
+    mm: MmPorHora
+    ratio: Ratio
+    earnings_mxn: Mxn | None
+    abierta_en: datetime
+    actualizada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Aviso:
+    zona: NombreZona
+    tipo: TipoAviso
+    nivel: NivelRiesgo
+    nivel_anterior: NivelRiesgo | None
+    mm: MmPorHora
+    ratio: Ratio
+    pago_de: Mxn
+    pago_a: Mxn | None
+    secundarias: tuple[NombreZona, ...]
+    horizonte_h: int
+    minutos_para_actuar: int
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """Resultado de una zona; `alerta` es el estado resultante (o la que se cierra)."""
+
+    zona: NombreZona
+    accion: Accion
+    proyeccion: Proyeccion
+    alerta: Alerta | None
+    aviso: Aviso | None
+    motivo: str
+
+
+@dataclass(frozen=True, slots=True)
+class EntradaMotor:
+    referencia: Referencia
+    politica: Politica
+    pronostico: Pronostico
+    abiertas: Mapping[NombreZona, Alerta]
+    ahora: datetime

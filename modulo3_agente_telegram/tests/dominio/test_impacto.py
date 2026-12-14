@@ -23,8 +23,22 @@ def test_impacto_repeticion_saturo_y_no_saturo():
     dia = impacto_del_dia(FECHA, (a1, a2), reales, CORTE)
     assert dia.con_ratio_real is True
     assert [i.saturo for i in dia.impactos] == [True, False]
-    assert [i.falso_positivo for i in dia.impactos] == [False, False]
+    assert [i.falso_positivo for i in dia.impactos] == [False, True]  # se alertó y no pasó el corte
     assert dia.fecha == FECHA
+
+
+def test_impacto_repeticion_falso_positivo_lo_decide_el_ratio_no_la_lluvia():
+    a1, a2 = alerta(19), alerta(20)
+    reales = {(ZONA, a1.hora): real(0.0, 2.0), (ZONA, a2.hora): real(5.0, 1.0)}
+    dia = impacto_del_dia(FECHA, (a1, a2), reales, CORTE)
+    assert [i.falso_positivo for i in dia.impactos] == [False, True]
+
+
+def test_impacto_repeticion_hora_sin_ratio_queda_indeterminada():
+    a1, a2 = alerta(19), alerta(20)
+    reales = {(ZONA, a1.hora): real(0.0, None), (ZONA, a2.hora): real(5.0, 2.0)}
+    dia = impacto_del_dia(FECHA, (a1, a2), reales, CORTE)
+    assert (dia.impactos[0].saturo, dia.impactos[0].falso_positivo) == (None, None)
 
 
 def test_impacto_ratio_igual_al_corte_satura():

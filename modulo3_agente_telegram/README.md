@@ -203,10 +203,10 @@ Trade-offs:
 
 ## 8. Preguntas frecuentes
 
-**¿Cómo manejan los falsos positivos?** El resumen diario compara cada alerta con lo que pasó: en
-repetición, lluvia y ratio reales del Excel; en vivo, la lluvia ya observada de Open-Meteo
-(`past_days`), que muestra cuándo se pronosticó lluvia que no cayó. En vivo no hay ratio real (no
-tenemos pedidos) y el mensaje lo dice.
+**¿Cómo manejan los falsos positivos?** El resumen diario compara cada alerta con lo que pasó. En
+repetición, con el ratio real del Excel: es falso positivo si se alertó y el ratio real no llegó al
+corte de saturación (1.8). En vivo no hay ratio real (no tenemos pedidos) y el mensaje lo dice; ahí
+es falso positivo si se pronosticó lluvia y Open-Meteo no la observó (`past_days`).
 
 **¿Y la fatiga de alertas?** Varias capas: el motor solo avisa al cambiar algo (abrir, escalar,
 subir 5 MXN o más, cerrar); la memoria del agente silencia repeticiones dentro de la ventana; los
@@ -236,12 +236,12 @@ la corrida de `repetir` sobre ese día.
 
 - **Un solo mes de datos.** El histórico de "horas parecidas" tiene pocas horas por combinación
   (en la demo, de 6 a 10). Con más meses, el dato sería más firme.
-- **En repetición el pronóstico es la lluvia real**, así que el resumen nunca muestra falsos
-  positivos de lluvia. Con más tiempo usaríamos los pronósticos históricos de Open-Meteo para
-  medir el error real del pronóstico.
+- **En repetición el pronóstico es la lluvia real**, así que no se mide el error del pronóstico.
+  Con más tiempo usaríamos los pronósticos históricos de Open-Meteo.
 - **El ratio real ya incluye el pago que se aplicó ese día.** En la demo del 12/03 el ratio real
-  quedó entre ~1.0 y ~1.5 mientras el proyectado iba de ~1.8 a ~4.1: no se puede leer como error
-  del motor ni como efecto de la alerta, porque no sabemos qué habría pasado sin ese pago.
+  quedó entre ~1.0 y ~1.5 mientras el proyectado iba de ~1.8 a ~4.1, y el resumen dice
+  "Saturaron 0 de 40 · falsos positivos 40". No se puede leer como error del motor ni como efecto
+  de la alerta, porque no sabemos qué habría pasado sin ese pago.
 - **La verificación compara texto**: no entiende sinónimos de números ("setenta y nueve"). Con más
   tiempo mediríamos la tasa de rechazo con la tabla `alucinaciones` y ajustaríamos el prompt.
 - **El bot solo envía.** No recibe respuestas del manager (p. ej. confirmar que subió el pago);

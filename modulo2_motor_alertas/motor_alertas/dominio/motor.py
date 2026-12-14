@@ -18,23 +18,17 @@ class MotorReglasModulo1:
     """Decide por zona con la referencia, la política y el pronóstico recibidos."""
 
     def decidir(self, entrada: EntradaMotor) -> tuple[Decision, ...]:
-        objetivo = hora_objetivo(entrada.ahora)
-        proyeccion_de = EntradaProyeccion(
-            entrada.referencia, entrada.politica, entrada.pronostico, objetivo
-        )
-        decisiones = tuple(
-            self._decidir_zona(zona, proyeccion_de, entrada)
-            for zona in entrada.referencia.zonas
-        )
+        decisiones = tuple(self._decidir_zona(zona, entrada) for zona in entrada.referencia.zonas)
         secundarias = _Secundarias(entrada.referencia, _zonas_con_alerta_resultante(decisiones))
         return tuple(secundarias.agregar_a(decision) for decision in decisiones)
 
     @staticmethod
-    def _decidir_zona(
-        zona: ZonaReferencia, proyeccion_de: EntradaProyeccion, entrada: EntradaMotor
-    ) -> Decision:
+    def _decidir_zona(zona: ZonaReferencia, entrada: EntradaMotor) -> Decision:
+        entrada_proyeccion = EntradaProyeccion(
+            entrada.referencia, entrada.politica, entrada.pronostico, hora_objetivo(entrada.ahora)
+        )
         contexto = ContextoDecision(
-            proyectar(zona, proyeccion_de),
+            proyectar(zona, entrada_proyeccion),
             entrada.politica,
             entrada.referencia.parametros.pago_normal_mxn,
             entrada.ahora,

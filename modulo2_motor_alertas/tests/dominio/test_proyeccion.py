@@ -1,5 +1,6 @@
 """Pruebas de la proyección de ratio y del pago recomendado."""
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import pytest
@@ -61,13 +62,20 @@ def _politica(horizonte_h: int = 1) -> Politica:
     )
 
 
-def _entrada(referencia, nombre: str, hora_h: int, lluvias: list[float], horizonte_h: int = 1):
-    objetivo = DIA.replace(hour=hora_h)
-    por_hora = {
-        objetivo + i * UNA_HORA: MmPorHora(mm) for i, mm in enumerate(lluvias)
-    }
+@dataclass(frozen=True)
+class _Lluvia:
+    """Lluvia pronosticada de una zona desde la hora objetivo, una cifra por hora."""
+
+    zona: str
+    hora_h: int
+    mm_por_hora: tuple[float, ...]
+
+
+def _entrada(referencia, lluvia: _Lluvia, horizonte_h: int = 1) -> EntradaProyeccion:
+    objetivo = DIA.replace(hour=lluvia.hora_h)
+    por_hora = {objetivo + i * UNA_HORA: MmPorHora(mm) for i, mm in enumerate(lluvia.mm_por_hora)}
     pronostico = Pronostico(
-        origen=OrigenPronostico.VIVO, lluvias={NombreZona(nombre): por_hora}
+        origen=OrigenPronostico.VIVO, lluvias={NombreZona(lluvia.zona): por_hora}
     )
     return EntradaProyeccion(
         referencia=referencia,
@@ -105,7 +113,7 @@ def test_mm_para_alto(referencia_real, nombre, hora, esperado):
 def test_nivel(referencia_real):
     alto = proyectar(
         referencia_real.zona(NombreZona("Santiago")),
-        _entrada(referencia_real, "Santiago", 17, [7.2]),
+        _entrada(referencia_real, _Lluvia("Santiago", 17, (7.2,))),
     )
     assert alto.nivel is NivelRiesgo.ALTO
     assert round(alto.ratio, 1) == 2.4
@@ -113,7 +121,7 @@ def test_nivel(referencia_real):
 
     medio = proyectar(
         referencia_real.zona(NombreZona("San Pedro")),
-        _entrada(referencia_real, "San Pedro", 20, [1.2]),
+        _entrada(referencia_real, _Lluvia("San Pedro", 20, (1.2,))),
     )
     assert medio.nivel is NivelRiesgo.MEDIO
     assert medio.pago is None
@@ -122,7 +130,7 @@ def test_nivel(referencia_real):
 def test_sin_lluvia_es_seca(referencia_real):
     seca = proyectar(
         referencia_real.zona(NombreZona("Santiago")),
-        _entrada(referencia_real, "Santiago", 17, [0.0]),
+        _entrada(referencia_real, _Lluvia("Santiago", 17, (0.0,))),
     )
     assert seca.es_seca
     assert seca.nivel is None
@@ -149,11 +157,11 @@ def test_horas_del_horizonte():
 
 
 def test_horizonte_toma_la_hora_lluviosa_de_mayor_ratio(referencia_real):
-    entrada = _entrada(referencia_real, "Santiago", 18, [0.0, 2.0, 1.0], horizonte_h=3)
+    entrada = _entrada(referencia_real, _Lluvia("Santiago", 18, (0.0, 2.0, 1.0)), horizonte_h=3)
     proyeccion = proyectar(referencia_real.zona(NombreZona("Santiago")), entrada)
     assert proyeccion.hora == entrada.objetivo + UNA_HORA
 
 
 def test_horizonte_seco_entero(referencia_real):
-    entrada = _entrada(referencia_real, "Santiago", 17, [0.0, 0.0, 0.0], horizonte_h=3)
+    entrada = _entrada(referencia_real, _Lluvia("Santiago", 17, (0.0, 0.0, 0.0)), horizonte_h=3)
     assert proyectar(referencia_real.zona(NombreZona("Santiago")), entrada).es_seca

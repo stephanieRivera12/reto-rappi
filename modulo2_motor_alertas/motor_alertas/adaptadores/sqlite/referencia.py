@@ -48,6 +48,20 @@ SQL_ID_DE_ZONA = "SELECT id FROM zonas WHERE nombre = ?"
 SQL_NOMBRES_DE_ZONAS = "SELECT nombre FROM zonas"
 SQL_ZONAS_CON_ALERTAS = "SELECT DISTINCT z.nombre FROM zonas z JOIN alertas a ON a.zona_id = z.id"
 SQL_BORRAR_ZONA = "DELETE FROM zonas WHERE nombre = ?"
+SQL_BORRAR_SECUNDARIAS = "DELETE FROM zonas_secundarias"
+SQL_BORRAR_BASE_RATIO = "DELETE FROM base_ratio"
+SQL_LEER_PARAMETROS = "SELECT * FROM parametros_modulo1"
+SQL_LEER_ZONAS = "SELECT * FROM zonas ORDER BY id"
+SQL_INSERTAR_BASE_RATIO = "INSERT INTO base_ratio (zona_id, hora, ratio_base, es_pico) VALUES (?, ?, ?, ?)"
+SQL_INSERTAR_SECUNDARIA = (
+    "INSERT INTO zonas_secundarias (zona_id, secundaria_id) "
+    "VALUES ((SELECT id FROM zonas WHERE nombre = ?), (SELECT id FROM zonas WHERE nombre = ?))"
+)
+SQL_LEER_BASE_RATIO = "SELECT hora, ratio_base, es_pico FROM base_ratio WHERE zona_id = ? ORDER BY hora"
+SQL_LEER_SECUNDARIAS = (
+    "SELECT z.nombre FROM zonas_secundarias s JOIN zonas z ON z.id = s.secundaria_id "
+    "WHERE s.zona_id = ? ORDER BY s.rowid"
+)
 SEPARADOR_NOMBRES = ", "
 
 
@@ -59,8 +73,8 @@ class SqliteReferencia:
         """Recarga la referencia en una transacción conservando los `id` de zona."""
         with transaccion(self._ruta) as conexion:
             self._guardar_parametros(conexion, referencia.parametros)
-            conexion.execute("DELETE FROM zonas_secundarias")
-            conexion.execute("DELETE FROM base_ratio")
+            conexion.execute(SQL_BORRAR_SECUNDARIAS)
+            conexion.execute(SQL_BORRAR_BASE_RATIO)
             self._retirar_zonas_ausentes(conexion, referencia)
             for zona in referencia.zonas:
                 self._guardar_zona(conexion, zona)
@@ -81,12 +95,12 @@ class SqliteReferencia:
 
     def leer(self) -> Referencia:
         with consulta(self._ruta) as conexion:
-            fila = conexion.execute("SELECT * FROM parametros_modulo1").fetchone()
+            fila = conexion.execute(SQL_LEER_PARAMETROS).fetchone()
             if fila is None:
                 raise ReferenciaInvalida("la base no tiene parámetros del Módulo 1")
             zonas = tuple(
                 self._leer_zona(conexion, z)
-                for z in conexion.execute("SELECT * FROM zonas ORDER BY id")
+                for z in conexion.execute(SQL_LEER_ZONAS)
             )
         return Referencia(parametros=self._parametros(fila), zonas=zonas)
 
@@ -124,7 +138,7 @@ class SqliteReferencia:
         )
         zona_id = conexion.execute(SQL_ID_DE_ZONA, (zona.nombre,)).fetchone()["id"]
         conexion.executemany(
-            "INSERT INTO base_ratio (zona_id, hora, ratio_base, es_pico) VALUES (?, ?, ?, ?)",
+            SQL_INSERTAR_BASE_RATIO,
             [
                 (zona_id, hora, ratio, int(hora in zona.horas_pico))
                 for hora, ratio in enumerate(zona.base_por_hora)
@@ -134,20 +148,18 @@ class SqliteReferencia:
     @staticmethod
     def _guardar_secundarias(conexion: sqlite3.Connection, zona: ZonaReferencia) -> None:
         conexion.executemany(
-            "INSERT INTO zonas_secundarias (zona_id, secundaria_id) "
-            "VALUES ((SELECT id FROM zonas WHERE nombre = ?), (SELECT id FROM zonas WHERE nombre = ?))",
+            SQL_INSERTAR_SECUNDARIA,
             [(zona.nombre, secundaria) for secundaria in zona.secundarias],
         )
 
     @staticmethod
     def _leer_zona(conexion: sqlite3.Connection, fila: sqlite3.Row) -> ZonaReferencia:
         horas = conexion.execute(
-            "SELECT hora, ratio_base, es_pico FROM base_ratio WHERE zona_id = ? ORDER BY hora",
+            SQL_LEER_BASE_RATIO,
             (fila["id"],),
         ).fetchall()
         secundarias = conexion.execute(
-            "SELECT z.nombre FROM zonas_secundarias s JOIN zonas z ON z.id = s.secundaria_id "
-            "WHERE s.zona_id = ? ORDER BY s.rowid",
+            SQL_LEER_SECUNDARIAS,
             (fila["id"],),
         ).fetchall()
         return ZonaReferencia(

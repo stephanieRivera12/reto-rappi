@@ -5,7 +5,7 @@ primer punto. Si la cuerda de cierre se auto-intersecta (Santiago), `make_valid`
 y se conserva el `Polygon` de mayor área.
 """
 
-import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -16,10 +16,10 @@ from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from motor_alertas.adaptadores.errores_excel import ERRORES_DE_LECTURA
+from motor_alertas.adaptadores.nombres import a_nfc
 from motor_alertas.dominio.tipos import NombreZona, ZonaGeografica
 from motor_alertas.puertos import ReferenciaInvalida
 
-FORMA_NORMAL = "NFC"
 HOJA_INFO = "ZONE_INFO"
 HOJA_POLIGONOS = "ZONE_POLYGONS"
 COLUMNA_INFO_ZONA = "ZONE"
@@ -32,10 +32,6 @@ COLUMNAS_POLIGONOS = (COLUMNA_POLIGONO_ZONA, COLUMNA_POLIGONO_WKT)
 CIERRE_WKT = "))"
 INICIO_ANILLO = "(("
 SEPARADOR_PUNTOS = ","
-
-
-def _nfc(texto: str) -> str:
-    return unicodedata.normalize(FORMA_NORMAL, texto)
 
 
 def _filas(libro, nombre_hoja: str, columnas: tuple[str, ...]) -> list[dict]:
@@ -107,26 +103,36 @@ def _leer_poligono(nombre: str, texto: str) -> tuple[BaseGeometry, bool]:
     return _cerrar_y_validar(nombre, texto), True
 
 
-def _punto_de_consulta(poligono: BaseGeometry, lat: float, lon: float) -> Point:
+Centro = tuple[float, float]  # (latitud, longitud) de ZONE_INFO
+
+
+@dataclass(frozen=True, slots=True)
+class _PoligonoLeido:
+    nombre: str
+    geometria: BaseGeometry
+    reparada: bool
+
+
+def _punto_de_consulta(poligono: BaseGeometry, centro: Centro) -> Point:
+    lat, lon = centro
     centroide = Point(lon, lat)
     return centroide if poligono.contains(centroide) else poligono.representative_point()
 
 
-def _zona(nombre: str, texto_wkt: str, lat: float, lon: float) -> ZonaGeografica:
-    poligono, reparada = _leer_poligono(nombre, texto_wkt)
-    punto = _punto_de_consulta(poligono, lat, lon)
+def _zona(leido: _PoligonoLeido, centro: Centro) -> ZonaGeografica:
+    punto = _punto_de_consulta(leido.geometria, centro)
     return ZonaGeografica(
-        nombre=NombreZona(nombre),
+        nombre=NombreZona(leido.nombre),
         lat=punto.y,
         lon=punto.x,
-        poligono_wkt=poligono.wkt,
-        reparada=reparada,
+        poligono_wkt=leido.geometria.wkt,
+        reparada=leido.reparada,
     )
 
 
-def _centros(filas: list[dict]) -> dict[str, tuple[float, float]]:
+def _centros(filas: list[dict]) -> dict[str, Centro]:
     return {
-        _nfc(_celda(f, COLUMNA_INFO_ZONA, HOJA_INFO)): (
+        a_nfc(_celda(f, COLUMNA_INFO_ZONA, HOJA_INFO)): (
             _celda(f, COLUMNA_INFO_LAT, HOJA_INFO),
             _celda(f, COLUMNA_INFO_LON, HOJA_INFO),
         )
@@ -134,12 +140,13 @@ def _centros(filas: list[dict]) -> dict[str, tuple[float, float]]:
     }
 
 
-def _zona_de_fila(fila: dict, centros: dict[str, tuple[float, float]]) -> ZonaGeografica:
-    nombre = _nfc(_celda(fila, COLUMNA_POLIGONO_ZONA, HOJA_POLIGONOS))
+def _zona_de_fila(fila: dict, centros: dict[str, Centro]) -> ZonaGeografica:
+    nombre = a_nfc(_celda(fila, COLUMNA_POLIGONO_ZONA, HOJA_POLIGONOS))
     if nombre not in centros:
         raise ReferenciaInvalida(f"la zona {nombre} no está en {HOJA_INFO}")
     texto_wkt = _celda(fila, COLUMNA_POLIGONO_WKT, HOJA_POLIGONOS)
-    return _zona(nombre, texto_wkt, *centros[nombre])
+    geometria, reparada = _leer_poligono(nombre, texto_wkt)
+    return _zona(_PoligonoLeido(nombre, geometria, reparada), centros[nombre])
 
 
 def _abrir(ruta_excel: Path):

@@ -1,13 +1,13 @@
 """Adaptador que lee y valida el JSON del Módulo 1 y lo entrega como `DatosModulo1`."""
 
 import json
-import unicodedata
 from collections import Counter
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
+from motor_alertas.adaptadores.nombres import a_nfc
 from motor_alertas.dominio.tipos import (
     DatosModulo1,
     FuncionZona,
@@ -19,7 +19,6 @@ from motor_alertas.dominio.tipos import (
 from motor_alertas.puertos import ReferenciaInvalida
 
 CODIFICACION = "utf-8"
-FORMA_NORMAL = "NFC"
 PREFIJO_VERSION_ESQUEMA = "2."
 HORAS_DEL_DIA = 24
 
@@ -51,13 +50,9 @@ PERCENTIL_80 = "p80"
 PERCENTIL_90 = "p90"
 
 
-def _nfc(texto: str) -> str:
-    return unicodedata.normalize(FORMA_NORMAL, texto)
-
-
 def _verificar_sin_duplicados(nombres: list[str]) -> None:
     """Dos claves que difieren solo en la forma Unicode serían la misma zona."""
-    repetidas = [n for n, veces in Counter(_nfc(n) for n in nombres).items() if veces > 1]
+    repetidas = [n for n, veces in Counter(a_nfc(n) for n in nombres).items() if veces > 1]
     if repetidas:
         raise ReferenciaInvalida(
             f"zonas duplicadas en el JSON del Módulo 1: {', '.join(sorted(repetidas))}"
@@ -131,7 +126,7 @@ def _funcion(nombre: str, zona: dict) -> FuncionZona:
         horas_pico=frozenset(funcion[CLAVE_HORAS_PICO]),
         pendiente_pico=funcion[CLAVE_PENDIENTE_PICO][CLAVE_VALOR],
         pendiente_fuera_pico=funcion[CLAVE_PENDIENTE_FUERA][CLAVE_VALOR],
-        secundarias=tuple(NombreZona(_nfc(s)) for s in zona[CLAVE_SECUNDARIAS]),
+        secundarias=tuple(NombreZona(a_nfc(s)) for s in zona[CLAVE_SECUNDARIAS]),
     )
 
 
@@ -149,7 +144,7 @@ class JsonModulo1:
         return DatosModulo1(
             parametros=_parametros(datos),
             funciones={
-                NombreZona(_nfc(nombre)): _funcion(nombre, zona)
+                NombreZona(a_nfc(nombre)): _funcion(nombre, zona)
                 for nombre, zona in datos[CLAVE_ZONAS].items()
             },
         )

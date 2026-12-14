@@ -18,7 +18,6 @@ from motor_alertas.dominio.tipos import (
     ZonaReferencia,
 )
 
-HORAS_DEL_DIA = 24
 PORCENTAJE = 100
 MXN_ENTERO = Decimal("1")
 UNA_HORA = timedelta(hours=1)
@@ -96,18 +95,24 @@ def pago_recomendado(ratio: Ratio, contexto: ContextoPago) -> Mxn:
     return redondear_mxn(min(pago, contexto.parametros.pago_tope_mxn))
 
 
-def _nivel(ratio: Ratio, corte: Ratio, objetivo: Ratio) -> NivelRiesgo | None:
-    if ratio >= corte:
+def _nivel(ratio: Ratio, contexto: ContextoPago) -> NivelRiesgo | None:
+    if ratio >= contexto.parametros.corte_saturacion:
         return NivelRiesgo.ALTO
-    if ratio >= objetivo:
+    if ratio >= contexto.objetivo:
         return NivelRiesgo.MEDIO
     return None
 
 
-def _proyeccion_de_hora(
-    zona: ZonaReferencia, hora: datetime, mm: MmPorHora
-) -> tuple[datetime, MmPorHora, Ratio]:
-    return hora, mm, ratio_proyectado(zona, hora, mm)
+@dataclass(frozen=True, slots=True)
+class _HoraProyectada:
+    hora: datetime
+    mm: MmPorHora
+    ratio: Ratio
+
+
+def _proyeccion_de_hora(zona: ZonaReferencia, hora_y_mm: tuple[datetime, MmPorHora]) -> _HoraProyectada:
+    hora, mm = hora_y_mm
+    return _HoraProyectada(hora, mm, ratio_proyectado(zona, hora, mm))
 
 
 def proyectar(zona: ZonaReferencia, entrada: EntradaProyeccion) -> Proyeccion:
@@ -115,18 +120,12 @@ def proyectar(zona: ZonaReferencia, entrada: EntradaProyeccion) -> Proyeccion:
     parametros = entrada.referencia.parametros
     lluvias = entrada.pronostico.lluvias[zona.nombre]
     horas = horas_del_horizonte(entrada.objetivo, entrada.politica)
-    con_lluvia = [
-        _proyeccion_de_hora(zona, hora, lluvias[hora]) for hora in horas if lluvias[hora] > 0
-    ]
+    con_lluvia = [_proyeccion_de_hora(zona, (hora, lluvias[hora])) for hora in horas if lluvias[hora] > 0]
     if not con_lluvia:
-        hora, mm, ratio = _proyeccion_de_hora(zona, entrada.objetivo, SIN_LLUVIA)
-        return Proyeccion(zona.nombre, hora, mm, ratio, None, None)
-    hora, mm, ratio = max(con_lluvia, key=lambda candidata: candidata[2])
-    objetivo = ratio_objetivo(parametros, entrada.politica.percentil)
-    nivel = _nivel(ratio, parametros.corte_saturacion, objetivo)
-    pago = (
-        pago_recomendado(ratio, ContextoPago(parametros, objetivo))
-        if nivel is NivelRiesgo.ALTO
-        else None
-    )
-    return Proyeccion(zona.nombre, hora, mm, ratio, nivel, pago)
+        seca = _proyeccion_de_hora(zona, (entrada.objetivo, SIN_LLUVIA))
+        return Proyeccion(zona.nombre, seca.hora, seca.mm, seca.ratio, None, None)
+    mayor = max(con_lluvia, key=lambda candidata: candidata.ratio)
+    contexto = ContextoPago(parametros, ratio_objetivo(parametros, entrada.politica.percentil))
+    nivel = _nivel(mayor.ratio, contexto)
+    pago = pago_recomendado(mayor.ratio, contexto) if nivel is NivelRiesgo.ALTO else None
+    return Proyeccion(zona.nombre, mayor.hora, mayor.mm, mayor.ratio, nivel, pago)

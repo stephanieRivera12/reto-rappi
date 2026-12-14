@@ -1,6 +1,5 @@
 """Fuente de pronóstico que repite la lluvia registrada en `RAW_DATA` (modo repetición)."""
 
-import unicodedata
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from motor_alertas.adaptadores.errores_excel import ERRORES_DE_LECTURA
+from motor_alertas.adaptadores.nombres import a_nfc
 from motor_alertas.dominio.tipos import MmPorHora, NombreZona, OrigenPronostico, Pronostico, ZonaReferencia
 from motor_alertas.puertos import PronosticoNoDisponible, ReferenciaInvalida
 
@@ -19,7 +19,6 @@ COLUMNA_ZONA = "ZONE"
 COLUMNA_LLUVIA = "PRECIPITATION_MM"
 COLUMNAS = (COLUMNA_FECHA, COLUMNA_HORA, COLUMNA_ZONA, COLUMNA_LLUVIA)
 FORMATO_FECHA = "%Y-%m-%d"
-FORMA_NORMAL = "NFC"
 
 ClaveLluvia = tuple[str, int, NombreZona]
 
@@ -30,7 +29,7 @@ def _leer_lluvias(ruta_excel: Path) -> dict[ClaveLluvia, MmPorHora]:
     except ERRORES_DE_LECTURA as error:
         raise ReferenciaInvalida(f"no se pudo leer el Excel {ruta_excel}: {error}") from error
     return {
-        (fecha, int(hora), NombreZona(unicodedata.normalize(FORMA_NORMAL, zona))): MmPorHora(mm)
+        (fecha, int(hora), NombreZona(a_nfc(zona))): MmPorHora(mm)
         for fecha, hora, zona, mm in zip(
             datos[COLUMNA_FECHA], datos[COLUMNA_HORA], datos[COLUMNA_ZONA], datos[COLUMNA_LLUVIA], strict=True
         )

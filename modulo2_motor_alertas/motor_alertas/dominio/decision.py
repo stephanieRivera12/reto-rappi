@@ -94,23 +94,31 @@ def _siempre(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
 # --- Constructores: (abierta, contexto) -> Decision ---------------------------
 
 
-def _aviso(ctx: ContextoDecision, **campos) -> Aviso:
-    """Aviso con lo común de la proyección; `campos` trae tipo, nivel, pagos y anterior."""
-    campos = {"nivel_anterior": None, "pago_a": None} | campos
+@dataclass(frozen=True, slots=True)
+class _DatosAviso:
+    """Lo propio de cada aviso; el resto sale de la proyección y la política."""
+
+    tipo: TipoAviso
+    nivel: NivelRiesgo
+    pago_de: Mxn
+    pago_a: Mxn
+    nivel_anterior: NivelRiesgo | None = None
+
+
+def _aviso(ctx: ContextoDecision, datos: _DatosAviso) -> Aviso:
     return Aviso(
         zona=ctx.proyeccion.zona,
+        tipo=datos.tipo,
+        nivel=datos.nivel,
+        nivel_anterior=datos.nivel_anterior,
         mm=ctx.proyeccion.mm,
         ratio=ctx.proyeccion.ratio,
+        pago_de=datos.pago_de,
+        pago_a=datos.pago_a,
         secundarias=(),
         horizonte_h=ctx.politica.horizonte_h,
         minutos_para_actuar=ctx.politica.minutos_para_actuar,
-        **campos,
     )
-
-
-def _decision(ctx: ContextoDecision, **campos) -> Decision:
-    """Decisión de la zona; `campos` trae accion, alerta, aviso (opcional) y motivo."""
-    return Decision(ctx.proyeccion.zona, proyeccion=ctx.proyeccion, **({"aviso": None} | campos))
 
 
 def _actualizada(abierta: Alerta, ctx: ContextoDecision, nivel: NivelRiesgo) -> Alerta:
@@ -128,56 +136,48 @@ def _abrir(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
     p = ctx.proyeccion
     alerta = Alerta(None, p.zona, p.nivel, p.mm, p.ratio, p.pago, ctx.ahora, ctx.ahora)
     aviso = _aviso(
-        ctx, tipo=TipoAviso.ABRE, nivel=p.nivel, pago_de=redondear_mxn(ctx.pago_normal), pago_a=p.pago
+        ctx, _DatosAviso(TipoAviso.ABRE, p.nivel, redondear_mxn(ctx.pago_normal), p.pago)
     )
-    return _decision(ctx, accion=Accion.ABRIR, alerta=alerta, aviso=aviso, motivo=MOTIVO_ABRE)
+    return Decision(p.zona, Accion.ABRIR, p, alerta, aviso, MOTIVO_ABRE)
 
 
 def _escalar(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
-    aviso = _aviso(
-        ctx,
-        tipo=TipoAviso.ESCALA,
-        nivel=NivelRiesgo.ALTO,
+    p = ctx.proyeccion
+    datos = _DatosAviso(
+        TipoAviso.ESCALA,
+        NivelRiesgo.ALTO,
+        redondear_mxn(ctx.pago_normal),
+        p.pago,
         nivel_anterior=NivelRiesgo.MEDIO,
-        pago_de=redondear_mxn(ctx.pago_normal),
-        pago_a=ctx.proyeccion.pago,
     )
     alerta = _actualizada(abierta, ctx, NivelRiesgo.ALTO)
-    return _decision(ctx, accion=Accion.ESCALAR, alerta=alerta, aviso=aviso, motivo=MOTIVO_ESCALA)
+    return Decision(p.zona, Accion.ESCALAR, p, alerta, _aviso(ctx, datos), MOTIVO_ESCALA)
 
 
 def _subir(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
-    aviso = _aviso(
-        ctx,
-        tipo=TipoAviso.SUBE,
-        nivel=NivelRiesgo.ALTO,
-        pago_de=_earnings(abierta),
-        pago_a=ctx.proyeccion.pago,
-    )
+    p = ctx.proyeccion
+    datos = _DatosAviso(TipoAviso.SUBE, NivelRiesgo.ALTO, _earnings(abierta), p.pago)
     alerta = _actualizada(abierta, ctx, NivelRiesgo.ALTO)
-    return _decision(ctx, accion=Accion.SUBIR, alerta=alerta, aviso=aviso, motivo=MOTIVO_SUBE)
+    return Decision(p.zona, Accion.SUBIR, p, alerta, _aviso(ctx, datos), MOTIVO_SUBE)
 
 
 def _cerrar_alto(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
-    aviso = _aviso(
-        ctx,
-        tipo=TipoAviso.CIERRA,
-        nivel=NivelRiesgo.ALTO,
-        pago_de=_earnings(abierta),
-        pago_a=redondear_mxn(ctx.pago_normal),
+    p = ctx.proyeccion
+    datos = _DatosAviso(
+        TipoAviso.CIERRA, NivelRiesgo.ALTO, _earnings(abierta), redondear_mxn(ctx.pago_normal)
     )
-    return _decision(
-        ctx, accion=Accion.CERRAR, alerta=abierta, aviso=aviso, motivo=MOTIVO_CIERRA_ALTO
-    )
+    return Decision(p.zona, Accion.CERRAR, p, abierta, _aviso(ctx, datos), MOTIVO_CIERRA_ALTO)
 
 
 def _cerrar_medio(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
-    return _decision(ctx, accion=Accion.CERRAR, alerta=abierta, motivo=MOTIVO_CIERRA_MEDIO)
+    p = ctx.proyeccion
+    return Decision(p.zona, Accion.CERRAR, p, abierta, None, MOTIVO_CIERRA_MEDIO)
 
 
 def _nada_con(motivo: str) -> Callable[[Alerta | None, ContextoDecision], Decision]:
     def constructor(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
-        return _decision(ctx, accion=Accion.NADA, alerta=abierta, motivo=motivo)
+        p = ctx.proyeccion
+        return Decision(p.zona, Accion.NADA, p, abierta, None, motivo)
 
     return constructor
 

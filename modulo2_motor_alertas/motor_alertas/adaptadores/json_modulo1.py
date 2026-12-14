@@ -77,12 +77,20 @@ def _validar(datos: dict, esquema: dict) -> None:
         raise ReferenciaInvalida(f"el JSON del Módulo 1 no cumple el esquema ({ruta}): {error.message}")
 
 
+def _buscar(items: list[dict], clave: str, valor: str) -> dict:
+    """Elemento cuyo `clave` es `valor`; si falta, falla con un error nombrado."""
+    encontrado = next((item for item in items if item[clave] == valor), None)
+    if encontrado is None:
+        raise ReferenciaInvalida(f"el JSON del Módulo 1 no trae {clave} = {valor}")
+    return encontrado
+
+
 def _nivel_de_pago(datos: dict, nivel: str) -> dict:
-    return next(n for n in datos[CLAVE_NIVELES_PAGO] if n[CLAVE_NIVEL] == nivel)
+    return _buscar(datos[CLAVE_NIVELES_PAGO], CLAVE_NIVEL, nivel)
 
 
 def _corte_saturacion(datos: dict) -> Ratio:
-    saturacion = next(c for c in datos[CLAVE_CATEGORIAS] if c[CLAVE_CATEGORIA] == CATEGORIA_SATURACION)
+    saturacion = _buscar(datos[CLAVE_CATEGORIAS], CLAVE_CATEGORIA, CATEGORIA_SATURACION)
     return Ratio(saturacion[CLAVE_DESDE])
 
 

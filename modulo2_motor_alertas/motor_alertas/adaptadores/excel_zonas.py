@@ -26,6 +26,8 @@ COLUMNA_INFO_LAT = "LATITUDE_CENTER"
 COLUMNA_INFO_LON = "LONGITUDE_CENTER"
 COLUMNA_POLIGONO_ZONA = "ZONE_NAME"
 COLUMNA_POLIGONO_WKT = "GEOMETRY_WKT"
+COLUMNAS_INFO = (COLUMNA_INFO_ZONA, COLUMNA_INFO_LAT, COLUMNA_INFO_LON)
+COLUMNAS_POLIGONOS = (COLUMNA_POLIGONO_ZONA, COLUMNA_POLIGONO_WKT)
 CIERRE_WKT = "))"
 INICIO_ANILLO = "(("
 SEPARADOR_PUNTOS = ","
@@ -35,10 +37,27 @@ def _nfc(texto: str) -> str:
     return unicodedata.normalize(FORMA_NORMAL, texto)
 
 
-def _filas(hoja) -> list[dict]:
-    filas = hoja.iter_rows(values_only=True)
-    encabezado = next(filas)
+def _filas(libro, nombre_hoja: str, columnas: tuple[str, ...]) -> list[dict]:
+    """Filas con datos de la hoja como diccionarios; falla nombrando la hoja o columna ausente."""
+    if nombre_hoja not in libro.sheetnames:
+        raise ReferenciaInvalida(f"el Excel no tiene la hoja {nombre_hoja}")
+    filas = libro[nombre_hoja].iter_rows(values_only=True)
+    encabezado = next(filas, None)
+    if encabezado is None:
+        raise ReferenciaInvalida(f"la hoja {nombre_hoja} está vacía")
+    faltantes = [c for c in columnas if c not in encabezado]
+    if faltantes:
+        raise ReferenciaInvalida(f"la hoja {nombre_hoja} no tiene la columna {', '.join(faltantes)}")
     return [dict(zip(encabezado, fila)) for fila in filas if any(c is not None for c in fila)]
+
+
+def _celda(fila: dict, columna: str, nombre_hoja: str):
+    """Valor de la celda; una vacía falla nombrando hoja y columna (y la zona si se conoce)."""
+    valor = fila[columna]
+    if valor is None:
+        zona = fila.get(COLUMNA_INFO_ZONA) or fila.get(COLUMNA_POLIGONO_ZONA)
+        raise ReferenciaInvalida(f"celda vacía en {nombre_hoja}.{columna} (zona {zona})")
+    return valor
 
 
 def _cerrar_anillo(texto: str) -> str:
@@ -104,6 +123,24 @@ def _zona(nombre: str, texto_wkt: str, lat: float, lon: float) -> ZonaGeografica
     )
 
 
+def _centros(filas: list[dict]) -> dict[str, tuple[float, float]]:
+    return {
+        _nfc(_celda(f, COLUMNA_INFO_ZONA, HOJA_INFO)): (
+            _celda(f, COLUMNA_INFO_LAT, HOJA_INFO),
+            _celda(f, COLUMNA_INFO_LON, HOJA_INFO),
+        )
+        for f in filas
+    }
+
+
+def _zona_de_fila(fila: dict, centros: dict[str, tuple[float, float]]) -> ZonaGeografica:
+    nombre = _nfc(_celda(fila, COLUMNA_POLIGONO_ZONA, HOJA_POLIGONOS))
+    if nombre not in centros:
+        raise ReferenciaInvalida(f"la zona {nombre} no está en {HOJA_INFO}")
+    texto_wkt = _celda(fila, COLUMNA_POLIGONO_WKT, HOJA_POLIGONOS)
+    return _zona(nombre, texto_wkt, *centros[nombre])
+
+
 class ExcelZonas:
     """Implementa `FuenteZonas` sobre las hojas `ZONE_INFO` y `ZONE_POLYGONS`."""
 
@@ -113,15 +150,8 @@ class ExcelZonas:
     def leer(self) -> tuple[ZonaGeografica, ...]:
         libro = load_workbook(self._ruta_excel, read_only=True, data_only=True)
         try:
-            centros = {
-                _nfc(f[COLUMNA_INFO_ZONA]): (f[COLUMNA_INFO_LAT], f[COLUMNA_INFO_LON])
-                for f in _filas(libro[HOJA_INFO])
-            }
-            poligonos = _filas(libro[HOJA_POLIGONOS])
+            centros = _centros(_filas(libro, HOJA_INFO, COLUMNAS_INFO))
+            poligonos = _filas(libro, HOJA_POLIGONOS, COLUMNAS_POLIGONOS)
         finally:
             libro.close()
-        return tuple(
-            _zona(nombre, fila[COLUMNA_POLIGONO_WKT], *centros[nombre])
-            for fila in poligonos
-            for nombre in (_nfc(fila[COLUMNA_POLIGONO_ZONA]),)
-        )
+        return tuple(_zona_de_fila(fila, centros) for fila in poligonos)

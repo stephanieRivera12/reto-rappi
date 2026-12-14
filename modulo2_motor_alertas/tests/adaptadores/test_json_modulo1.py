@@ -83,3 +83,13 @@ def test_nombres_nfd_se_normalizan_a_nfc(tmp_path):
     datos = _leer(_copia_modificada(tmp_path, a_nfd))
     assert ZONA_CON_ACENTO in datos.funciones
     assert all(n == unicodedata.normalize("NFC", n) for n in datos.funciones)
+
+
+def test_sin_categoria_saturacion_falla_con_error_nombrado(tmp_path):
+    def renombrar(datos):
+        for categoria in datos["categorias_ratio"]:
+            if categoria["categoria"] == "saturacion":
+                categoria["categoria"] = "otra"
+
+    with pytest.raises(ReferenciaInvalida, match="saturacion"):
+        _leer(_copia_modificada(tmp_path, renombrar))

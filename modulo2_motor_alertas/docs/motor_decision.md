@@ -2,7 +2,7 @@
 
 Este documento responde las cuatro preguntas del motor de decisión, da las fórmulas que usa el servicio y muestra la forma del mensaje.
 Todos los números salen del Módulo 1 (`modulo1_diagnostico/salidas/parametros_modulo2.json`, esquema 2.1.0) y de los datos de marzo de 2024 (`rappi_delivery_case_data.xlsx`).
-Las tablas que se mencionan están en el [modelo de datos](modelo-datos.html) y las perillas de política en [`.env.example`](../.env.example).
+Las tablas que se mencionan están en el [modelo de datos](modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg) y las perillas de política en [`.env.example`](../.env.example).
 
 ---
 

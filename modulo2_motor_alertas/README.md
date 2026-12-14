@@ -92,9 +92,9 @@ uv run pytest -m red          # Open-Meteo real
 En `docs/`:
 
 - [`motor_decision.md`](docs/motor_decision.md): reglas del motor y forma del mensaje.
-- [`arquitectura.html`](docs/arquitectura.html): puertos, adaptadores y outbox.
-- [`secuencia.html`](docs/secuencia.html): arranque, revisión y despacho de avisos.
-- [`modelo-datos.html`](docs/modelo-datos.html): las 6 tablas de SQLite.
+- [Arquitectura](docs/modelo-alertas-puertos-adaptadores-y-outbox-light.svg): puertos, adaptadores y outbox.
+- [Secuencia](docs/modelo-secuencia.svg): arranque, revisión y despacho de avisos.
+- [Modelo de datos](docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg): las 6 tablas de SQLite (fuente: `modelo-datos.archify.json`).
 
 ## Limitaciones
 

@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-14 · Fuente de verdad de las **reglas** del motor:
 [`modulo2_motor_alertas/docs/motor_decision.md`](../../../modulo2_motor_alertas/docs/motor_decision.md) (fórmulas, umbrales,
-deduplicación y forma del mensaje) y [`modulo2_motor_alertas/docs/modelo-datos.html`](../../../modulo2_motor_alertas/docs/modelo-datos.html)
+deduplicación y forma del mensaje) y [`modulo2_motor_alertas/docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg`](../../../modulo2_motor_alertas/docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg)
 (6 tablas SQLite). Por qué Open-Meteo y cómo se llama:
 [`modulo2_motor_alertas/spike/apis/`](../../../modulo2_motor_alertas/spike/apis/). Este documento define **cómo se construye el
 servicio**; el **qué decide el motor** ya está escrito en esos documentos y no se cambia sin

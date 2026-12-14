@@ -28,12 +28,16 @@ from agente_telegram.composicion import Agente, configurar_logging_agente, const
 from agente_telegram.dominio.tipos import SolicitudRedaccion, TextoMensaje, TipoSolicitud  # noqa: E402
 from agente_telegram.puertos import PublicacionFallida, RedaccionFallida  # noqa: E402
 from motor_alertas.adaptadores.configuracion import (  # noqa: E402
+    FIN_REPETICION,
+    FORMATO_FECHA_REPETICION,
+    INICIO_REPETICION,
     Configuracion,
     ConfiguracionInvalida,
     cargar_configuracion,
     leer_entorno,
 )
 from motor_alertas.composicion import RAIZ_REPOSITORIO, Servicio  # noqa: E402
+from motor_alertas.dominio.tipos import Modo  # noqa: E402
 from motor_alertas.puertos import ReferenciaInvalida, Reloj  # noqa: E402
 
 SALIDA_OK = alertas.SALIDA_OK
@@ -49,6 +53,7 @@ COMANDO_RESUMEN = "resumen"
 COMANDO_PROBAR = "probar"
 FORMATO_FECHA_RESUMEN = "%Y-%m-%d"
 AYUDA_FECHA_RESUMEN = "AAAA-MM-DD"
+PLANTILLA_FECHA_SIN_DATOS = "--fecha {fecha} {motivo} en modo repetición"
 MENSAJE_PRUEBA = TextoMensaje("✅ Prueba del agente de alertas Rappi: Telegram conectado")
 # Un cierre: la redacción más corta posible con el prompt de alerta.
 SOLICITUD_PRUEBA = SolicitudRedaccion(
@@ -130,7 +135,20 @@ def repetir(argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
     return codigo
 
 
+def _dia_de(texto: str) -> date:
+    return datetime.strptime(texto, FORMATO_FECHA_REPETICION).date()
+
+
+def _exigir_fecha_con_datos(fecha: date, config: Configuracion) -> None:
+    """En repetición solo hay datos del rango de `repetir`; fuera de él se rechaza como en el Módulo 2."""
+    inicio, fin = _dia_de(INICIO_REPETICION), _dia_de(FIN_REPETICION)
+    if config.modo is Modo.REPETICION and not inicio <= fecha <= fin:
+        motivo = alertas.PLANTILLA_FECHA_FUERA.format(inicio=inicio, fin=fin)
+        raise ConfiguracionInvalida(PLANTILLA_FECHA_SIN_DATOS.format(fecha=fecha, motivo=motivo))
+
+
 def resumen(fecha: date, fabrica: _Fabrica) -> int:
+    _exigir_fecha_con_datos(fecha, fabrica.config)
     agente = fabrica(fabrica.config)
     alertas.informar_preparacion(agente.servicio.arrancar())
     agente.resumir.enviar(fecha)

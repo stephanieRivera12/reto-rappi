@@ -30,6 +30,26 @@ def test_resumen_fecha_invalida_sale_con_2(fecha, capsys):
 
 
 @pytest.mark.usefixtures("logging_restaurado")
+@pytest.mark.parametrize("fecha", ["2024-02-29", "2024-03-31", "2024-04-15"])
+def test_resumen_fuera_de_marzo_en_repeticion_sale_con_2_sin_enviar(raiz_cli, fecha, capsys):
+    """Igual que `repetir` del Módulo 2: fuera del dataset no hay datos que resumir."""
+    with servidor_http_local() as telegram, servidor_http_local() as gemini:
+        escribir_envs(
+            raiz_cli,
+            motor={"MODO": "repeticion", "FECHA_REPETICION": "2024-03-12T19"},
+            agente={"TELEGRAM_URL": telegram.url, "GEMINI_URL": gemini.url},
+        )
+
+        codigo = agente.main(["resumen", "--fecha", fecha])
+
+    error = capsys.readouterr().err
+    assert codigo == agente.SALIDA_INVALIDA
+    assert "--fecha" in error and "2024-03-01" in error and "2024-03-30" in error
+    assert len(error.strip().splitlines()) == 1
+    assert telegram.llamadas == gemini.llamadas == 0
+
+
+@pytest.mark.usefixtures("logging_restaurado")
 def test_probar_informa_ok_y_fallo(raiz_cli, capsys):
     with servidor_http_local() as telegram, servidor_http_local() as gemini:
         telegram.programar(respuesta_json(RESPUESTA_TELEGRAM))

@@ -90,7 +90,7 @@ uv run python modulo3_agente_telegram/agente.py <comando>
 | `repetir --desde … --hasta …` | Repite horas de marzo de 2024 con la lluvia del Excel y **envía mensajes reales**. Al final envía el resumen de cada fecha del rango |
 | `revisar` | Una revisión con el pronóstico de Open-Meteo; envía lo que haya |
 | `servir [--ciclos N]` | Revisa cada `FRECUENCIA_MIN` minutos y envía el resumen del día al pasar `HORA_RESUMEN`. Exige `MODO=vivo` |
-| `resumen --fecha AAAA-MM-DD` | Envía el resumen de un día (vivo o repetición según `MODO`) |
+| `resumen --fecha AAAA-MM-DD` | Envía el resumen de un día (vivo o repetición según `MODO`). En repetición la fecha debe estar entre `2024-03-01` y `2024-03-30`, el mismo rango de `repetir`; fuera de él sale con código 2 y una línea de error, sin enviar nada |
 
 Códigos de salida, los mismos del Módulo 2: **0** todo bien; **1** la revisión no tuvo dato, el
 canal no pudo publicar o `probar` encontró un fallo; **2** configuración o paso 0 inválidos;

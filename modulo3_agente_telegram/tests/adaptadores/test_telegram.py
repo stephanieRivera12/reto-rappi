@@ -155,6 +155,39 @@ def test_telegram_bloque_mas_largo_que_el_limite_se_corta():
     assert "".join(enviados) == texto
 
 
+EMOJI = "🚨"  # fuera del plano básico: dos unidades UTF-16, como las cuenta Telegram
+
+
+def _unidades_utf16(texto: str) -> int:
+    return len(texto.encode("utf-16-le")) // 2
+
+
+def _enviados(*textos: str) -> list[str]:
+    with servidor_http_local() as servidor:
+        servidor.programar(*(_ok(n) for n in range(1, 6)))
+        canal, _, _ = _canal(servidor)
+        for texto in textos:
+            canal.publicar(TextoMensaje(texto))
+    return [peticion.json()["text"] for peticion in servidor.peticiones]
+
+
+def test_telegram_mide_el_limite_en_unidades_utf16():
+    bloques = [EMOJI * 1500, EMOJI * 1000]  # 2,502 caracteres pero 5,002 unidades
+
+    enviados = _enviados("\n\n".join(bloques))
+
+    assert enviados == bloques
+
+
+def test_telegram_corta_un_bloque_de_emojis_sin_partir_ninguno():
+    texto = EMOJI * (LIMITE_TELEGRAM // 2 + 52)
+
+    enviados = _enviados(texto)
+
+    assert [_unidades_utf16(t) for t in enviados] == [LIMITE_TELEGRAM, 104]
+    assert "".join(enviados) == texto
+
+
 def test_telegram_error_de_red_agotado_lanza_publicacion_fallida():
     with servidor_http_local() as servidor:
         url_cerrada = servidor.url

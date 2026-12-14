@@ -10,7 +10,10 @@ from agente_telegram.adaptadores.reintentos import ConReintentos, ErrorTransitor
 from agente_telegram.dominio.tipos import IdMensajeCanal, Segundos, TextoMensaje
 from agente_telegram.puertos import PublicacionFallida
 
+# Telegram mide el límite en unidades UTF-16: un emoji fuera del plano básico cuenta dos.
 LIMITE_TELEGRAM = 4096
+CODIFICACION_UTF16 = "utf-16-le"
+BYTES_POR_UNIDAD_UTF16 = 2
 SEPARADOR_BLOQUES = "\n\n"
 RUTA_ENVIO = "{url}/bot{token}/sendMessage"
 CLAVE_CHAT = "chat_id"
@@ -68,11 +71,11 @@ class CanalTelegram:
 
 
 def partir(texto: str) -> Iterator[str]:
-    """Trozos de a lo más `LIMITE_TELEGRAM`, juntando bloques enteros; un bloque largo se corta."""
+    """Trozos de a lo más `LIMITE_TELEGRAM` unidades UTF-16, juntando bloques enteros; un bloque largo se corta."""
     actual = ""
     for bloque in _bloques(texto):
         unido = f"{actual}{SEPARADOR_BLOQUES}{bloque}" if actual else bloque
-        if len(unido) <= LIMITE_TELEGRAM:
+        if unidades_utf16(unido) <= LIMITE_TELEGRAM:
             actual = unido
             continue
         yield actual
@@ -80,10 +83,26 @@ def partir(texto: str) -> Iterator[str]:
     yield actual
 
 
+def unidades_utf16(texto: str) -> int:
+    """Largo del texto como lo cuenta Telegram."""
+    return len(texto.encode(CODIFICACION_UTF16)) // BYTES_POR_UNIDAD_UTF16
+
+
 def _bloques(texto: str) -> Iterator[str]:
     for bloque in texto.split(SEPARADOR_BLOQUES):
-        for inicio in range(0, max(len(bloque), 1), LIMITE_TELEGRAM):
-            yield bloque[inicio : inicio + LIMITE_TELEGRAM]
+        yield from _cortar(bloque)
+
+
+def _cortar(bloque: str) -> Iterator[str]:
+    """Trozos de a lo más `LIMITE_TELEGRAM` unidades, sin partir un carácter."""
+    trozo, unidades = "", 0
+    for caracter in bloque:
+        propias = unidades_utf16(caracter)
+        if unidades + propias > LIMITE_TELEGRAM:
+            yield trozo
+            trozo, unidades = "", 0
+        trozo, unidades = trozo + caracter, unidades + propias
+    yield trozo
 
 
 def _id_mensaje(respuesta: httpx2.Response) -> int:

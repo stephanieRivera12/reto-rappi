@@ -55,6 +55,7 @@ def test_ruta_activa_en_repeticion(raiz):
         ("PERCENTIL_COBERTURA", "p70"),
         ("NIVEL_LOG", "RUIDO"),
         ("ZONA_HORARIA", "Marte/Base"),
+        ("ZONA_HORARIA", "UTC"),  # el adaptador de Open-Meteo exige el desfase de Monterrey
     ],
 )
 def test_rechaza_valor_fuera_de_rango(raiz, variable, valor):

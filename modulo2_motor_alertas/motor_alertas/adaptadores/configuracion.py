@@ -20,6 +20,7 @@ VAR_RUTA_EXCEL = "RAPPI_EXCEL"
 VAR_RUTA_LOG = "RUTA_LOG"
 VAR_URL = "OPEN_METEO_URL"
 VAR_ZONA = "ZONA_HORARIA"
+ZONA_HORARIA_ADMITIDA = "America/Monterrey"  # el adaptador de Open-Meteo exige su desfase
 VAR_ESPERA = "TIEMPO_ESPERA_S"
 VAR_REINTENTOS = "REINTENTOS"
 VAR_MODO = "MODO"
@@ -141,9 +142,12 @@ def _opcion_de(variable: str, tipo: Callable[[str], object]) -> Validador:
 def _zona_valida(variable: str) -> Callable[[str], ZoneInfo]:
     def validar(texto: str) -> ZoneInfo:
         try:
-            return ZoneInfo(texto)
+            zona = ZoneInfo(texto)
         except (ZoneInfoNotFoundError, ValueError):
             raise _invalida(variable, f"zona horaria desconocida '{texto}'") from None
+        if zona.key != ZONA_HORARIA_ADMITIDA:
+            raise _invalida(variable, f"debe ser {ZONA_HORARIA_ADMITIDA}, no '{texto}'")
+        return zona
 
     return validar
 

@@ -14,6 +14,8 @@ PLANTILLA_LLUVIA = "Precipitación esperada: {mm:.1f} mm/hr {periodo}"
 PLANTILLA_SECUNDARIAS = "Zonas secundarias a monitorear: {zonas}"
 PERIODO_UNA_HORA = "en la próxima hora"
 PERIODO_VARIAS_HORAS = "en las próximas {horas} horas"
+VIGILAR_UNA_HORA = "la próxima hora"
+VIGILAR_VARIAS_HORAS = "las próximas {horas} horas"
 
 PLANTILLA_RIESGO = "Riesgo: {nivel} (ratio proyectado ~{ratio:.1f} basado en histórico)"
 PLANTILLA_RIESGO_ESCALA = (
@@ -22,7 +24,7 @@ PLANTILLA_RIESGO_ESCALA = (
 RIESGO_CIERRA = "Riesgo: termina la alerta"
 
 ACCION_SUBIR = "Acción recomendada: subir earnings de {de:.0f} a {a:.0f} MXN en los próximos {minutos} min"
-ACCION_MANTENER = "Acción recomendada: mantener earnings en {de:.0f} MXN y vigilar la próxima hora"
+ACCION_MANTENER = "Acción recomendada: mantener earnings en {de:.0f} MXN y vigilar {periodo}"
 ACCION_VOLVER = "Acción recomendada: volver earnings de {de:.0f} a {a:.0f} MXN"
 
 
@@ -30,6 +32,12 @@ def _periodo(aviso: Aviso) -> str:
     if aviso.horizonte_h == 1:
         return PERIODO_UNA_HORA
     return PERIODO_VARIAS_HORAS.format(horas=aviso.horizonte_h)
+
+
+def _periodo_a_vigilar(aviso: Aviso) -> str:
+    if aviso.horizonte_h == 1:
+        return VIGILAR_UNA_HORA
+    return VIGILAR_VARIAS_HORAS.format(horas=aviso.horizonte_h)
 
 
 def _riesgo(aviso: Aviso) -> str:
@@ -46,7 +54,7 @@ def _accion(aviso: Aviso) -> str:
     if aviso.tipo is TipoAviso.CIERRA:
         return ACCION_VOLVER.format(de=aviso.pago_de, a=aviso.pago_a)
     if aviso.nivel is NivelRiesgo.MEDIO:
-        return ACCION_MANTENER.format(de=aviso.pago_de)
+        return ACCION_MANTENER.format(de=aviso.pago_de, periodo=_periodo_a_vigilar(aviso))
     return ACCION_SUBIR.format(de=aviso.pago_de, a=aviso.pago_a, minutos=aviso.minutos_para_actuar)
 
 

@@ -76,6 +76,15 @@ def test_texto_abre_medio():
     )
 
 
+def test_texto_abre_medio_con_horizonte_de_varias_horas_vigila_las_proximas_horas():
+    aviso = _aviso(nivel=NivelRiesgo.MEDIO, pago_a=None, horizonte_h=3)
+    lineas = _texto(aviso).splitlines()
+    assert lineas[1] == "Precipitación esperada: 7.2 mm/hr en las próximas 3 horas"
+    assert lineas[3] == (
+        "Acción recomendada: mantener earnings en 55 MXN y vigilar las próximas 3 horas"
+    )
+
+
 def test_texto_escala():
     aviso = _aviso(
         zona=NombreZona("San Pedro"),

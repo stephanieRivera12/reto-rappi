@@ -166,7 +166,7 @@ def _zona_valida(variable: str) -> Callable[[str], ZoneInfo]:
     return validar
 
 
-def _url_valida(variable: str) -> Callable[[str], str]:
+def url_valida(variable: str) -> Callable[[str], str]:
     def validar(texto: str) -> str:
         partes = urlparse(texto)
         es_seguro = partes.scheme == ESQUEMA_SEGURO and bool(partes.hostname)
@@ -260,7 +260,7 @@ def _validadores_de_rutas(raiz: Path) -> dict[str, Validador]:
 
 def _validadores_de_valores() -> dict[str, Validador]:
     return {
-        VAR_URL: _url_valida(VAR_URL),
+        VAR_URL: url_valida(VAR_URL),
         VAR_ZONA: _zona_valida(VAR_ZONA),
         VAR_ESPERA: _decimal_en(VAR_ESPERA, TIEMPO_ESPERA_RANGO),
         VAR_REINTENTOS: _entero_en(VAR_REINTENTOS, REINTENTOS_RANGO),

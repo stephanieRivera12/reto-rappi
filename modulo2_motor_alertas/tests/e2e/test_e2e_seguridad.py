@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,8 @@ ZONA_ORIGINAL = "Centro"
 ZONA_CON_COMILLAS = "Zona \"Comillas\" O'Brien"
 COLUMNA_DE_NOMBRE_POR_HOJA = {"ZONE_INFO": 0, "ZONE_POLYGONS": 1}
 SQL_NOMBRES = "SELECT nombre FROM zonas"
-PIP_AUDIT = Path(__file__).resolve().parents[3] / ".venv" / "bin" / "pip-audit"
+# pip-audit del mismo entorno que corre las pruebas (equivale a `uv run pip-audit`).
+PIP_AUDIT = Path(sys.executable).parent / "pip-audit"
 TIEMPO_PIP_AUDIT_S = 300
 MARCAS_DE_RED_CAIDA = ("ProxyError", "ConnectionError", "Max retries exceeded")
 ULTIMOS_CARACTERES = 400

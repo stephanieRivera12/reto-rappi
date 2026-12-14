@@ -1,10 +1,12 @@
 """CLI del Módulo 2: `servir`, `revisar` y `repetir`.
 
-Códigos de salida: 0 todo bien; 1 la revisión no tuvo dato; 2 configuración o paso 0 inválidos.
+Códigos de salida: 0 todo bien; 1 la revisión no tuvo dato; 2 configuración o paso 0 inválidos;
+3 falló la base de datos o el disco durante la operación.
 """
 
 import argparse
 import dataclasses
+import sqlite3
 import sys
 from collections import Counter
 from collections.abc import Iterator, Sequence
@@ -34,6 +36,7 @@ from motor_alertas.puertos import ReferenciaInvalida
 SALIDA_OK = 0
 SALIDA_SIN_DATO = 1
 SALIDA_INVALIDA = 2
+SALIDA_ERROR_OPERACION = 3
 RUTA_ENV = "modulo2_motor_alertas/.env"
 COMANDO_SERVIR = "servir"
 COMANDO_REVISAR = "revisar"
@@ -184,6 +187,9 @@ def main(argumentos: Sequence[str] | None = None) -> int:
     except (ConfiguracionInvalida, ReferenciaInvalida) as error:
         print(_en_una_linea(error), file=sys.stderr)
         return SALIDA_INVALIDA
+    except (sqlite3.Error, OSError) as error:
+        print(_en_una_linea(error), file=sys.stderr)
+        return SALIDA_ERROR_OPERACION
 
 
 if __name__ == "__main__":

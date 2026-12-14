@@ -1,5 +1,6 @@
 """Pruebas de `OpenMeteo` contra un servidor HTTP local programable."""
 
+import http.client
 import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -136,6 +137,55 @@ def test_rechaza_respuesta_invalida(servidor_clima, zonas_reales, construir):
 
     with pytest.raises(PronosticoNoDisponible):
         OpenMeteo(_ajustes(servidor_clima)).pronosticar(zonas_reales, (HORA_OBJETIVO,))
+
+
+def _con_mm_no_numerico(zonas, _horas):
+    cuerpo = _cuerpo(zonas)
+    cuerpo[1]["hourly"]["precipitation"][0] = "mucha"
+    return cuerpo
+
+
+def _con_mm_negativo(zonas, _horas):
+    cuerpo = _cuerpo(zonas)
+    cuerpo[1]["hourly"]["precipitation"][0] = -0.4
+    return cuerpo
+
+
+def _con_latitud_nula(zonas, _horas):
+    cuerpo = _cuerpo(zonas)
+    cuerpo[0]["latitude"] = None
+    return cuerpo
+
+
+def _con_longitud_de_texto(zonas, _horas):
+    cuerpo = _cuerpo(zonas)
+    cuerpo[0]["longitude"] = "este"
+    return cuerpo
+
+
+@pytest.mark.parametrize(
+    "construir",
+    [_con_mm_no_numerico, _con_mm_negativo, _con_latitud_nula, _con_longitud_de_texto],
+    ids=["mm_texto", "mm_negativo", "latitud_nula", "longitud_texto"],
+)
+def test_rechaza_valores_ilegibles_sin_excepcion_ajena(servidor_clima, zonas_reales, construir):
+    servidor_clima.programar(respuesta_json(construir(zonas_reales, (HORA_OBJETIVO,))))
+
+    with pytest.raises(PronosticoNoDisponible):
+        OpenMeteo(_ajustes(servidor_clima)).pronosticar(zonas_reales, (HORA_OBJETIVO,))
+
+
+def test_lectura_incompleta_es_pronostico_no_disponible(monkeypatch, zonas_reales):
+    def cortada(*_args, **_kwargs):
+        raise http.client.IncompleteRead(b"[{", 100)
+
+    monkeypatch.setattr("motor_alertas.adaptadores.open_meteo.urlopen", cortada)
+    ajustes = AjustesOpenMeteo(
+        url=URL_SIN_SERVIDOR, zona_horaria=MONTERREY, tiempo_espera_s=TIEMPO_ESPERA_S, reintentos=0
+    )
+
+    with pytest.raises(PronosticoNoDisponible):
+        OpenMeteo(ajustes).pronosticar(zonas_reales, (HORA_OBJETIVO,))
 
 
 def test_rechaza_cuerpo_que_no_es_json(servidor_clima, zonas_reales):

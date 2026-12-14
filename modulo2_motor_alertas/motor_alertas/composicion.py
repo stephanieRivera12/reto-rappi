@@ -32,6 +32,8 @@ from motor_alertas.dominio.tipos import (
 )
 from motor_alertas.puertos import FuentePronostico, Pausa, Reloj
 
+bitacora = logging.getLogger(__name__)
+
 RAIZ_REPOSITORIO = Path(__file__).resolve().parents[2]
 RUTA_ESQUEMA_MODULO1 = (
     RAIZ_REPOSITORIO / "modulo1_diagnostico" / "contrato_modulo2" / "esquema_parametros_modulo2.json"
@@ -41,6 +43,9 @@ NOMBRE_NOTIFICADOR = "notificador"
 FORMATO_NOTIFICADOR = "%(message)s"
 FORMATO_GENERAL = "%(levelname)s %(name)s: %(message)s"
 NIVEL_NOTIFICADOR = logging.INFO
+SEGUNDOS_POR_MINUTO = 60
+SIN_ESPERA_MIN = 0.0
+MENSAJE_CICLO_FALLIDO = "el ciclo de revisión falló (%s: %s); se reintenta en el siguiente"
 MENSAJE_SOLO_VIVO = "MODO: servir exige MODO=vivo (la repetición se hace con el comando repetir)"
 EXTENSIONES_BD = (".db", ".sqlite")
 MENSAJE_RUTA_PROTEGIDA = (
@@ -57,6 +62,7 @@ class Servicio:
     revisar: RevisarZonas
     despachar: DespacharAvisos
     pausa: Pausa
+    reloj: Reloj
     frecuencia_min: float
 
     def arrancar(self) -> ResumenPreparacion:
@@ -71,11 +77,24 @@ class Servicio:
         return resultado
 
     def servir(self, ciclos: int | None) -> None:
-        """`ciclos=None` repite sin fin; la pausa va entre ciclos, no después del último."""
+        """`ciclos=None` repite sin fin; la pausa va entre ciclos y descuenta lo que tardó el ciclo.
+
+        Un ciclo que falla se registra y el servicio sigue con el siguiente.
+        """
+        espera_min = 0.0
         for numero in count() if ciclos is None else range(ciclos):
             if numero:
-                self.pausa.esperar(self.frecuencia_min)
+                self.pausa.esperar(espera_min)
+            inicio = self.reloj.ahora()
+            self._ciclo_sin_detener_el_servicio()
+            transcurrido_min = (self.reloj.ahora() - inicio).total_seconds() / SEGUNDOS_POR_MINUTO
+            espera_min = max(SIN_ESPERA_MIN, self.frecuencia_min - transcurrido_min)
+
+    def _ciclo_sin_detener_el_servicio(self) -> None:
+        try:
             self.ciclo()
+        except Exception as error:  # noqa: BLE001 - el servicio no debe caer por un ciclo
+            bitacora.error(MENSAJE_CICLO_FALLIDO, type(error).__name__, error)
 
 
 class RelojConmutable:
@@ -166,7 +185,7 @@ def construir_servicio(config: Configuracion, reloj: Reloj | None = None) -> Ser
             registro=registro,
         )
     )
-    return Servicio(preparar, revisar, despachar, PausaSistema(), config.frecuencia_min)
+    return Servicio(preparar, revisar, despachar, PausaSistema(), reloj, config.frecuencia_min)
 
 
 def _manejador(formato: str) -> logging.Handler:

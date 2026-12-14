@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -148,3 +149,15 @@ def test_excel_corrupto_sale_con_2_y_una_linea(raiz_cli, capsys, modo):
     (raiz_cli / "rappi_delivery_case_data.xlsx").write_text("no es un xlsx")
     assert alertas.main(["revisar"]) == alertas.SALIDA_INVALIDA
     _una_linea_de_error(capsys)
+
+
+@pytest.mark.parametrize("fallo", [sqlite3.OperationalError("disk I/O error"), OSError("sin permiso")])
+def test_fallo_de_base_o_disco_sale_con_3_y_una_linea(raiz_cli, monkeypatch, capsys, fallo):
+    escribir_env(raiz_cli, MODO="repeticion", FECHA_REPETICION=FECHA_REPETICION)
+
+    def falla(self):
+        raise fallo
+
+    monkeypatch.setattr(composicion.Servicio, "arrancar", falla)
+    assert alertas.main(["revisar"]) == alertas.SALIDA_ERROR_OPERACION
+    assert str(fallo) in _una_linea_de_error(capsys)

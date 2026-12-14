@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -76,7 +76,12 @@ def test_arrancar_despacha_pendientes(raiz_con_insumos):
 
     servicio = construir_servicio(config)
     servicio = Servicio(
-        servicio.preparar, servicio.revisar, DespachoFalso(), servicio.pausa, servicio.frecuencia_min
+        servicio.preparar,
+        servicio.revisar,
+        DespachoFalso(),
+        servicio.pausa,
+        servicio.reloj,
+        servicio.frecuencia_min,
     )
     resumen = servicio.arrancar()
     assert pendientes_enviados == [True]
@@ -96,7 +101,7 @@ def test_ciclo_revisa_y_luego_despacha():
             llamadas.append("despachar")
             return ResultadoDespacho(0, 0)
 
-    servicio = Servicio(None, Revision(), Despacho(), None, FRECUENCIA_DE_PRUEBA)
+    servicio = Servicio(None, Revision(), Despacho(), None, None, FRECUENCIA_DE_PRUEBA)
     assert not servicio.ciclo().sin_dato
     assert llamadas == ["revisar", "despachar"]
 
@@ -117,8 +122,79 @@ def test_servir_hace_los_ciclos_pedidos_con_pausa_entre_ellos():
         def esperar(self, minutos: float) -> None:
             eventos.append(("pausa", minutos))
 
-    Servicio(None, Revision(), Despacho(), Pausa(), FRECUENCIA_DE_PRUEBA).servir(ciclos=2)
+    Servicio(None, Revision(), Despacho(), Pausa(), RelojManual(), FRECUENCIA_DE_PRUEBA).servir(ciclos=2)
     assert eventos == ["ciclo", ("pausa", FRECUENCIA_DE_PRUEBA), "ciclo"]
+
+
+class RelojManual:
+    """Reloj que solo avanza cuando la prueba lo mueve."""
+
+    def __init__(self) -> None:
+        self.instante = datetime(2024, 3, 12, 19, tzinfo=ZONA)
+
+    def ahora(self) -> datetime:
+        return self.instante
+
+    def avanzar(self, minutos: float) -> None:
+        self.instante += timedelta(minutes=minutos)
+
+
+def test_servir_descuenta_lo_que_tardo_el_ciclo_de_la_pausa():
+    reloj = RelojManual()
+    pausas = []
+    duraciones = iter([4, 20])  # el segundo ciclo tarda más que la frecuencia
+
+    class Revision:
+        def ejecutar(self) -> ResultadoRevision:
+            reloj.avanzar(next(duraciones))
+            return ResultadoRevision(reloj.ahora(), (), sin_dato=False)
+
+    class Despacho:
+        def ejecutar(self) -> ResultadoDespacho:
+            return ResultadoDespacho(0, 0)
+
+    class Pausa:
+        def esperar(self, minutos: float) -> None:
+            pausas.append(minutos)
+            reloj.avanzar(minutos)
+
+    Servicio(None, Revision(), Despacho(), Pausa(), reloj, FRECUENCIA_DE_PRUEBA).servir(ciclos=3)
+    assert pausas == [FRECUENCIA_DE_PRUEBA - 4, 0]
+
+
+def test_servir_registra_un_ciclo_fallido_y_sigue_con_el_siguiente(caplog):
+    ciclos = []
+
+    class Revision:
+        def ejecutar(self) -> ResultadoRevision:
+            ciclos.append(len(ciclos) + 1)
+            if len(ciclos) == 1:
+                raise RuntimeError("disco lleno")
+            return ResultadoRevision(datetime(2024, 3, 12, 20, tzinfo=ZONA), (), sin_dato=False)
+
+    class Despacho:
+        def ejecutar(self) -> ResultadoDespacho:
+            return ResultadoDespacho(0, 0)
+
+    class Pausa:
+        def esperar(self, minutos: float) -> None:
+            pass
+
+    servicio = Servicio(None, Revision(), Despacho(), Pausa(), RelojManual(), FRECUENCIA_DE_PRUEBA)
+    with caplog.at_level(logging.ERROR):
+        servicio.servir(ciclos=2)
+    assert ciclos == [1, 2]
+    assert "RuntimeError" in caplog.text and "disco lleno" in caplog.text
+
+
+def test_servir_no_traga_la_interrupcion_del_teclado():
+    class Revision:
+        def ejecutar(self) -> ResultadoRevision:
+            raise KeyboardInterrupt
+
+    servicio = Servicio(None, Revision(), None, None, RelojManual(), FRECUENCIA_DE_PRUEBA)
+    with pytest.raises(KeyboardInterrupt):
+        servicio.servir(ciclos=2)
 
 
 def test_servir_rechaza_modo_repeticion(raiz_con_insumos):

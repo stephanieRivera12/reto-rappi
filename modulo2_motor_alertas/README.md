@@ -22,7 +22,7 @@ El `.env` no se sube a git. Las variables del proceso ganan sobre las del archiv
 | Grupo | Variables |
 |---|---|
 | Rutas (dentro del repo) | `RUTA_BD`, `RUTA_BD_REPETICION`, `RUTA_LOG`, `RUTA_PARAMETROS_MODULO1`, `RAPPI_EXCEL` |
-| Open-Meteo | `OPEN_METEO_URL` (https; http solo a localhost), `ZONA_HORARIA`, `TIEMPO_ESPERA_S`, `REINTENTOS` |
+| Open-Meteo | `OPEN_METEO_URL` (https; http solo a localhost), `ZONA_HORARIA` (solo `America/Monterrey`), `TIEMPO_ESPERA_S`, `REINTENTOS` |
 | Operación | `MODO` (`vivo` o `repeticion`), `FECHA_REPETICION`, `FRECUENCIA_MIN`, `NIVEL_LOG` |
 | Política | `PERCENTIL_COBERTURA` (p80 o p90), `HORIZONTE_H` (1 a 3), `PASO_SUBIDA_MXN`, `MINUTOS_PARA_ACTUAR` |
 
@@ -48,8 +48,19 @@ uv run python modulo2_motor_alertas/alertas.py repetir --desde 2024-03-12T17 --h
   final imprime
   `Resumen: N bloques = A aperturas + E escalamientos + S subidas + C cierres; R de T revisiones con salida`.
 
-Códigos de salida: `0` correcto, `1` la revisión de `revisar` quedó sin dato, `2` configuración o
-paso 0 inválidos (un solo renglón, sin traza).
+Códigos de salida (siempre un solo renglón de error, sin traza):
+
+| Código | Significado |
+|---|---|
+| `0` | correcto |
+| `1` | la revisión de `revisar` quedó sin dato |
+| `2` | configuración o paso 0 inválidos |
+| `3` | falló la base de datos o el disco durante la operación (`sqlite3.Error` u `OSError`) |
+
+En `servir`, un ciclo que falla por un error inesperado se registra y el servicio sigue con el
+siguiente; la pausa entre ciclos descuenta lo que tardó el ciclo. Se recomienda **un solo proceso
+por base de datos**: si otro proceso cambia las alertas durante una revisión, esa revisión no guarda
+ni avisa (evento `conflicto_alertas` en el log) y la siguiente decide con el estado nuevo.
 
 ### Demo sin internet
 
@@ -72,6 +83,7 @@ zonas secundarias).
 
 ```bash
 uv run pytest                 # rápidas
+uv run pytest -m e2e          # la CLI real de punta a punta (carpetas propias en datos/)
 uv run pytest -m red          # Open-Meteo real
 ```
 
@@ -87,10 +99,11 @@ En `docs/`:
 ## Limitaciones
 
 - **Polígonos cortados.** Excel limita cada celda a 32,767 caracteres y dos polígonos de
-  `ZONE_INFO` (Santiago y Carretera Nacional) llegan truncados. El adaptador los cierra; el de
+  `ZONE_POLYGONS` (Santiago y Carretera Nacional) llegan truncados. El adaptador los cierra; el de
   Santiago, además, necesita `make_valid` porque la cuerda de cierre se cruza consigo misma, y se
   conserva solo su polígono más grande. Los dos se avisan como "reparados" en el paso 0. El punto de
-  consulta de la lluvia es el centro de la zona, no el polígono.
+  consulta de la lluvia es el centro de `ZONE_INFO` si cae dentro del polígono; si no, un
+  `representative_point` del polígono. No es el polígono completo.
 - **Lluvia sintética.** `RAW_DATA` es un conjunto simulado del caso y en el modo repetición el
   pronóstico es la lluvia ya ocurrida (pronóstico perfecto): sirve para demostrar el flujo, no
   para medir la calidad del pronóstico real.

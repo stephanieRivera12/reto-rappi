@@ -284,5 +284,8 @@ Reglas del texto:
 - **Pagos:** en MXN enteros.
 - **Zonas secundarias:** las de `zonas_secundarias` para esa zona que no tengan alerta propia abierta. Si no queda ninguna, se escribe "ninguna". La lista viene del Módulo 1 (P3): hasta 2 zonas, las más cercanas del mismo grupo de sensibilidad y a 20 km o menos. Santa Catarina no tiene ninguna dentro de ese radio.
 - **"En los próximos 30 min":** sale de `MINUTOS_PARA_ACTUAR`.
+- **Vigilar:** en MEDIO la acción dice "vigilar la próxima hora" con horizonte de 1 h y "vigilar las próximas N horas" con horizonte mayor, igual que la línea de precipitación.
+- **Cierre:** el bloque de cierre no lleva línea de zonas secundarias.
+- **Entrega:** los grupos pendientes se emiten en orden de revisión y la entrega se detiene en el primer fallo; el resto espera a la siguiente ejecución.
 
 Las lluvias de los ejemplos son ilustrativas, pero ratios y pagos salen de las fórmulas: Santiago a las 17 h con 7.2 mm/h y a las 18 h con 10.3 mm/h; San Pedro a las 20 h con 1.2 y 3.0 mm/h.

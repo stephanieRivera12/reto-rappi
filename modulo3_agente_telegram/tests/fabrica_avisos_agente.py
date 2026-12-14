@@ -18,8 +18,11 @@ from motor_alertas.dominio.tipos import (
     Mxn,
     NivelRiesgo,
     NombreZona,
+    ParametrosModulo1,
     Ratio,
+    Referencia,
     TipoAviso,
+    ZonaReferencia,
 )
 
 REVISION = datetime(2026, 3, 12, 17, 0)
@@ -101,3 +104,23 @@ def impacto(
 
 def impacto_dia(*impactos: ImpactoAlerta, con_ratio_real: bool = True) -> ImpactoDia:
     return ImpactoDia(date(2026, 3, 12), tuple(impactos), con_ratio_real)
+
+
+CORTE_SATURACION = Ratio(1.8)
+HORAS_PICO_SANTIAGO = frozenset({18, 19, 20})
+
+
+def referencia_agente() -> Referencia:
+    """Referencia mínima: una zona con horas pico y el corte de saturación."""
+    parametros = ParametrosModulo1(
+        version_esquema="1", corte_saturacion=CORTE_SATURACION, variacion_p80_pct=0.0,
+        variacion_p90_pct=0.0, pago_normal_mxn=Mxn(55), pago_recargo_mxn=Mxn(65),
+        repartidores_recargo_pct=0.0, pago_alto_mxn=Mxn(78), repartidores_alto_pct=0.0,
+        pago_tope_mxn=Mxn(90),
+    )
+    zona = ZonaReferencia(
+        nombre=SANTIAGO, lat=0.0, lon=0.0, poligono_wkt="", pendiente_pico=0.0,
+        pendiente_fuera_pico=0.0, base_por_hora=(), horas_pico=HORAS_PICO_SANTIAGO,
+        secundarias=(),
+    )
+    return Referencia(parametros=parametros, zonas=(zona,))

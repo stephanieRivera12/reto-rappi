@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Protocol
 
+from agente_telegram.dominio.similares import ClaveSimilar, FilaHistorica
 from agente_telegram.dominio.tipos import (
     AlertaDelDia,
     Alucinacion,
@@ -69,3 +70,11 @@ class FuenteImpactoReal(Protocol):
 
 class BitacoraAgente(Protocol):
     def anotar(self, evento: EventoAgente) -> None: ...
+
+
+class FuenteHistorico(Protocol):
+    def filas(self) -> tuple[FilaHistorica, ...]: ...
+
+
+class RepositorioSimilares(Protocol):
+    def reemplazar(self, similares: Mapping[ClaveSimilar, EventosSimilares]) -> None: ...

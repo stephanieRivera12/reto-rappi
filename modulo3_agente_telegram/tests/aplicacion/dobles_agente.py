@@ -1,20 +1,24 @@
 """Dobles de prueba de los puertos del agente."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 
+from agente_telegram.dominio.similares import ClaveSimilar, FilaHistorica
 from agente_telegram.dominio.tipos import (
+    AlertaDelDia,
     Alucinacion,
     EnvioCanal,
     EventoAgente,
     EventosSimilares,
     IdMensajeCanal,
     Redaccion,
+    RealDeHora,
     SolicitudRedaccion,
     TextoMensaje,
+    TipoEnvio,
 )
 from agente_telegram.puertos import PublicacionFallida
-from motor_alertas.dominio.tipos import MmPorHora, NombreZona
+from motor_alertas.dominio.tipos import MmPorHora, NombreZona, Referencia
 
 
 class RelojFijoAgente:
@@ -67,7 +71,9 @@ class MemoriaEnLista:
         self.envios.extend(envios)
 
     def resumen_enviado(self, fecha: date) -> bool:
-        return False
+        return any(
+            e.tipo is TipoEnvio.RESUMEN and e.fecha_resumen == fecha for e in self.envios
+        )
 
 
 class AlucinacionesEnLista:
@@ -97,3 +103,49 @@ class SimilaresFijos:
     def similares(self, zona: NombreZona, hora: datetime, mm: MmPorHora) -> EventosSimilares | None:
         self.llamadas.append((zona, hora, mm))
         return self._por_zona.get(zona)
+
+
+class AlertasDelDiaFijas:
+    def __init__(self, alertas: tuple[AlertaDelDia, ...]) -> None:
+        self._alertas = alertas
+        self.fechas: list[date] = []
+
+    def del_dia(self, fecha: date) -> tuple[AlertaDelDia, ...]:
+        self.fechas.append(fecha)
+        return self._alertas
+
+
+class ImpactoRealFijo:
+    def __init__(self, reales: Mapping[tuple[NombreZona, datetime], RealDeHora]) -> None:
+        self._reales = reales
+        self.zonas: list[tuple[NombreZona, ...]] = []
+
+    def reales(
+        self, fecha: date, zonas: tuple[NombreZona, ...]
+    ) -> Mapping[tuple[NombreZona, datetime], RealDeHora]:
+        self.zonas.append(zonas)
+        return self._reales
+
+
+class ReferenciaFija:
+    def __init__(self, referencia: Referencia) -> None:
+        self._referencia = referencia
+
+    def leer(self) -> Referencia:
+        return self._referencia
+
+
+class HistoricoFijo:
+    def __init__(self, filas: tuple[FilaHistorica, ...]) -> None:
+        self._filas = filas
+
+    def filas(self) -> tuple[FilaHistorica, ...]:
+        return self._filas
+
+
+class SimilaresGuardados:
+    def __init__(self) -> None:
+        self.guardados: Mapping[ClaveSimilar, EventosSimilares] = {}
+
+    def reemplazar(self, similares: Mapping[ClaveSimilar, EventosSimilares]) -> None:
+        self.guardados = dict(similares)

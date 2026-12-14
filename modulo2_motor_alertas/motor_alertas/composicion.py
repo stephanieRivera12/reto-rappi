@@ -42,7 +42,11 @@ FORMATO_NOTIFICADOR = "%(message)s"
 FORMATO_GENERAL = "%(levelname)s %(name)s: %(message)s"
 NIVEL_NOTIFICADOR = logging.INFO
 MENSAJE_SOLO_VIVO = "MODO: servir exige MODO=vivo (la repetición se hace con el comando repetir)"
-MENSAJE_BD_COMPARTIDA = "RUTA_BD_REPETICION: no puede ser la misma base que RUTA_BD"
+EXTENSIONES_BD = (".db", ".sqlite")
+MENSAJE_RUTA_PROTEGIDA = (
+    "RUTA_BD_REPETICION: no puede ser otra ruta configurada ni un archivo auxiliar de RUTA_BD"
+)
+MENSAJE_EXTENSION_BD = "RUTA_BD_REPETICION: debe terminar en " + " o ".join(EXTENSIONES_BD)
 
 
 @dataclass(frozen=True)
@@ -92,10 +96,18 @@ def exigir_modo_vivo(config: Configuracion) -> None:
         raise ConfiguracionInvalida(MENSAJE_SOLO_VIVO)
 
 
+def _rutas_protegidas(config: Configuracion) -> set[Path]:
+    """Lo que la repetición jamás debe borrar: la base viva con sus auxiliares y los insumos."""
+    base_viva = {Path(f"{config.ruta_bd}{sufijo}") for sufijo in SUFIJOS_BD}
+    return base_viva | {config.ruta_excel, config.ruta_parametros_modulo1, config.ruta_log}
+
+
 def reiniciar_bd_repeticion(config: Configuracion) -> None:
-    """Borra solo `ruta_bd_repeticion` (y sus archivos auxiliares de SQLite)."""
-    if config.ruta_bd_repeticion == config.ruta_bd:
-        raise ConfiguracionInvalida(MENSAJE_BD_COMPARTIDA)
+    """Borra solo `ruta_bd_repeticion` (y sus auxiliares) si de verdad parece una base propia."""
+    if config.ruta_bd_repeticion in _rutas_protegidas(config):
+        raise ConfiguracionInvalida(MENSAJE_RUTA_PROTEGIDA)
+    if config.ruta_bd_repeticion.suffix not in EXTENSIONES_BD:
+        raise ConfiguracionInvalida(MENSAJE_EXTENSION_BD)
     for sufijo in SUFIJOS_BD:
         Path(f"{config.ruta_bd_repeticion}{sufijo}").unlink(missing_ok=True)
 

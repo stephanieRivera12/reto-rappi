@@ -8,8 +8,9 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from motor_alertas.adaptadores.errores_excel import ERRORES_DE_LECTURA
 from motor_alertas.dominio.tipos import MmPorHora, NombreZona, OrigenPronostico, Pronostico, ZonaReferencia
-from motor_alertas.puertos import PronosticoNoDisponible
+from motor_alertas.puertos import PronosticoNoDisponible, ReferenciaInvalida
 
 HOJA_DATOS = "RAW_DATA"
 COLUMNA_FECHA = "DATE"
@@ -24,7 +25,10 @@ ClaveLluvia = tuple[str, int, NombreZona]
 
 
 def _leer_lluvias(ruta_excel: Path) -> dict[ClaveLluvia, MmPorHora]:
-    datos = pd.read_excel(ruta_excel, sheet_name=HOJA_DATOS, usecols=list(COLUMNAS))
+    try:
+        datos = pd.read_excel(ruta_excel, sheet_name=HOJA_DATOS, usecols=list(COLUMNAS))
+    except ERRORES_DE_LECTURA as error:
+        raise ReferenciaInvalida(f"no se pudo leer el Excel {ruta_excel}: {error}") from error
     return {
         (fecha, int(hora), NombreZona(unicodedata.normalize(FORMA_NORMAL, zona))): MmPorHora(mm)
         for fecha, hora, zona, mm in zip(

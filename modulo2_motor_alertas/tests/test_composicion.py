@@ -1,15 +1,13 @@
 """Composición: qué adaptadores se arman según `MODO` y cómo arranca el servicio."""
 
 import logging
-import shutil
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-from dotenv import dotenv_values
-
+from insumos import ENTORNO_BASE, preparar_raiz
 from motor_alertas.adaptadores.configuracion import (
     Configuracion,
     ConfiguracionInvalida,
@@ -29,13 +27,6 @@ from motor_alertas.composicion import (
 )
 from motor_alertas.dominio.tipos import ResultadoDespacho, ResultadoRevision
 
-RAIZ_REPOSITORIO = Path(__file__).resolve().parents[2]
-RUTA_ENV_EXAMPLE = RAIZ_REPOSITORIO / "modulo2_motor_alertas" / ".env.example"
-RUTA_EXCEL_REAL = RAIZ_REPOSITORIO / "rappi_delivery_case_data.xlsx"
-RUTA_PARAMETROS_REAL = (
-    RAIZ_REPOSITORIO / "modulo1_diagnostico" / "salidas" / "parametros_modulo2.json"
-)
-ENTORNO_BASE = {clave: valor or "" for clave, valor in dotenv_values(RUTA_ENV_EXAMPLE).items()}
 FECHA_REPETICION = "2024-03-12T19"
 FRECUENCIA_DE_PRUEBA = 15
 ZONA = ZoneInfo("America/Monterrey")
@@ -43,12 +34,7 @@ ZONA = ZoneInfo("America/Monterrey")
 
 @pytest.fixture
 def raiz_con_insumos(tmp_path: Path) -> Path:
-    """Raíz simulada con copias del Excel y del JSON reales, para que las rutas queden dentro."""
-    shutil.copy(RUTA_EXCEL_REAL, tmp_path / RUTA_EXCEL_REAL.name)
-    destino = tmp_path / "modulo1_diagnostico" / "salidas"
-    destino.mkdir(parents=True)
-    shutil.copy(RUTA_PARAMETROS_REAL, destino / RUTA_PARAMETROS_REAL.name)
-    return tmp_path
+    return preparar_raiz(tmp_path)
 
 
 def _config(raiz: Path, **cambios: str) -> Configuracion:
@@ -167,3 +153,40 @@ def test_logging_separa_formato_del_notificador_y_del_resto(raiz_con_insumos, ca
     logging.getLogger("otro").warning("algo")
     salida = capsys.readouterr().out.splitlines()
     assert salida == ["Zona: Centro", "WARNING otro: algo"]
+
+
+def _repeticion_en(raiz: Path, **rutas: str) -> Configuracion:
+    return _config(raiz, MODO="repeticion", FECHA_REPETICION=FECHA_REPETICION, **rutas)
+
+
+@pytest.mark.parametrize(
+    ("variable", "ruta_protegida"),
+    [
+        ("RAPPI_EXCEL", "rappi_delivery_case_data.xlsx"),
+        ("RUTA_PARAMETROS_MODULO1", "modulo1_diagnostico/salidas/parametros_modulo2.json"),
+        ("RUTA_LOG", "modulo2_motor_alertas/datos/motor.log"),
+        ("RUTA_BD", "modulo2_motor_alertas/datos/motor_alertas.db"),
+    ],
+)
+def test_reiniciar_rechaza_borrar_otra_ruta_configurada(raiz_con_insumos, variable, ruta_protegida):
+    config = _repeticion_en(raiz_con_insumos, RUTA_BD_REPETICION=ruta_protegida, **{variable: ruta_protegida})
+    config.ruta_bd_repeticion.parent.mkdir(parents=True, exist_ok=True)
+    config.ruta_bd_repeticion.write_text("x")
+    with pytest.raises(ConfiguracionInvalida, match="RUTA_BD_REPETICION"):
+        reiniciar_bd_repeticion(config)
+    assert config.ruta_bd_repeticion.exists()
+
+
+@pytest.mark.parametrize("sufijo", ["-wal", "-shm", "-journal"])
+def test_reiniciar_rechaza_archivos_auxiliares_de_la_bd_viva(raiz_con_insumos, sufijo):
+    config = _repeticion_en(
+        raiz_con_insumos, RUTA_BD_REPETICION=f"modulo2_motor_alertas/datos/motor_alertas.db{sufijo}"
+    )
+    with pytest.raises(ConfiguracionInvalida, match="RUTA_BD_REPETICION"):
+        reiniciar_bd_repeticion(config)
+
+
+def test_reiniciar_rechaza_extension_que_no_es_de_base(raiz_con_insumos):
+    config = _repeticion_en(raiz_con_insumos, RUTA_BD_REPETICION="modulo2_motor_alertas/alertas.py")
+    with pytest.raises(ConfiguracionInvalida, match="RUTA_BD_REPETICION"):
+        reiniciar_bd_repeticion(config)

@@ -15,6 +15,7 @@ from shapely import make_valid
 from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
+from motor_alertas.adaptadores.errores_excel import ERRORES_DE_LECTURA
 from motor_alertas.dominio.tipos import NombreZona, ZonaGeografica
 from motor_alertas.puertos import ReferenciaInvalida
 
@@ -141,6 +142,13 @@ def _zona_de_fila(fila: dict, centros: dict[str, tuple[float, float]]) -> ZonaGe
     return _zona(nombre, texto_wkt, *centros[nombre])
 
 
+def _abrir(ruta_excel: Path):
+    try:
+        return load_workbook(ruta_excel, read_only=True, data_only=True)
+    except ERRORES_DE_LECTURA as error:
+        raise ReferenciaInvalida(f"no se pudo leer el Excel {ruta_excel}: {error}") from error
+
+
 class ExcelZonas:
     """Implementa `FuenteZonas` sobre las hojas `ZONE_INFO` y `ZONE_POLYGONS`."""
 
@@ -148,7 +156,7 @@ class ExcelZonas:
         self._ruta_excel = ruta_excel
 
     def leer(self) -> tuple[ZonaGeografica, ...]:
-        libro = load_workbook(self._ruta_excel, read_only=True, data_only=True)
+        libro = _abrir(self._ruta_excel)
         try:
             centros = _centros(_filas(libro, HOJA_INFO, COLUMNAS_INFO))
             poligonos = _filas(libro, HOJA_POLIGONOS, COLUMNAS_POLIGONOS)

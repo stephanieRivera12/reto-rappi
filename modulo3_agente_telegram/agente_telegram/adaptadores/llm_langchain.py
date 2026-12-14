@@ -45,7 +45,16 @@ RETROALIMENTACION_PROMPT = "prompt_feedback"
 RAZON_DE_BLOQUEO = "block_reason"
 SIN_CANDIDATOS = "sin candidatos"
 TEMPERATURA = 0.2
-MAX_TOKENS_SALIDA = 1024
+MAX_TOKENS_SALIDA_ALERTA = 1024
+# El resumen lleva una línea por alerta: la plantilla de la demo del 12/03 (40 alertas) mide ~3,400
+# caracteres (~1,200 tokens); 4096 deja margen para el doble de alertas, muy por debajo del tope de Flash.
+MAX_TOKENS_SALIDA_RESUMEN = 4096
+MAX_TOKENS_SALIDA = {
+    TipoSolicitud.ALERTA: MAX_TOKENS_SALIDA_ALERTA,
+    TipoSolicitud.RESUMEN: MAX_TOKENS_SALIDA_RESUMEN,
+}
+# Parámetro de llamada de ChatGoogleGenerativeAI que pisa el `max_output_tokens` del modelo.
+PARAMETRO_MAX_TOKENS = "max_output_tokens"
 # En google-genai `attempts=1` es solo la petición inicial; el backoff lo hace `ConReintentos`.
 UN_SOLO_INTENTO = 1
 # "minimal" es el nivel más bajo de `thinking_level` (Gemini 3+); `thinking_budget` es el de Gemini 2.5.
@@ -72,7 +81,7 @@ def modelo_gemini(ajustes: AjustesLLM) -> ChatGoogleGenerativeAI:
         google_api_key=ajustes.clave,
         base_url=ajustes.url,
         temperature=TEMPERATURA,
-        max_output_tokens=MAX_TOKENS_SALIDA,
+        max_output_tokens=MAX_TOKENS_SALIDA_ALERTA,
         timeout=ajustes.tiempo_espera,
         max_retries=UN_SOLO_INTENTO,
         thinking_level=RAZONAMIENTO_MINIMO,
@@ -92,12 +101,12 @@ def cargar_prompts(carpeta: Path) -> Mapping[TipoSolicitud, str]:
 def construir_cadenas(
     prompts: Mapping[TipoSolicitud, str], modelo: BaseChatModel
 ) -> Mapping[TipoSolicitud, Runnable]:
-    """Por tipo: sistema fijo + humano con el JSON (`{datos}`), encadenados al modelo."""
+    """Por tipo: sistema fijo + humano con el JSON (`{datos}`), encadenados al modelo con su límite de salida."""
     return {
         tipo: ChatPromptTemplate.from_messages(
             [(ROL_SISTEMA, texto), (ROL_HUMANO, "{" + VARIABLE_DATOS + "}")]
         )
-        | modelo
+        | modelo.bind(**{PARAMETRO_MAX_TOKENS: MAX_TOKENS_SALIDA[tipo]})
         for tipo, texto in prompts.items()
     }
 

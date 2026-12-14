@@ -156,6 +156,20 @@ def test_redactor_gemini_real_contra_servidor_local():
     assert cuerpo["generationConfig"]["thinkingConfig"] == {"thinking_level": "MINIMAL"}
 
 
+@pytest.mark.parametrize(
+    ("tipo", "limite"), [(TipoSolicitud.ALERTA, 1024), (TipoSolicitud.RESUMEN, 4096)]
+)
+def test_redactor_gemini_pide_el_limite_de_salida_de_cada_tipo(tipo, limite):
+    with servidor_http_local() as servidor:
+        servidor.programar(respuesta_json(RESPUESTA_GEMINI))
+        redactor, _ = _redactor_gemini(servidor)
+
+        redactor.redactar(SolicitudRedaccion(tipo, {"tipo": tipo.value}, ()))
+
+    (peticion,) = servidor.peticiones
+    assert peticion.json()["generationConfig"]["maxOutputTokens"] == limite
+
+
 def _serializar_esperado() -> str:
     return json.dumps({**DATOS_ALERTA, "correccion": None}, ensure_ascii=False)
 

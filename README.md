@@ -1,11 +1,39 @@
-# Reto Rappi · Módulo 1: Diagnóstico operacional
+# Reto Rappi · Diagnóstico operacional y alertas de lluvia
 
-Diagnóstico del balance entre pedidos y repartidores en 14 zonas de Monterrey durante un mes,
-a partir del Excel del caso (`rappi_delivery_case_data.xlsx`). Responde por qué y cuándo se
-saturan las zonas, cuánto pesa la lluvia y si el pago a repartidores (earnings) está bien calibrado.
-Sus resultados alimentan el Módulo 2 (sistema de alertas).
+Balance entre pedidos y repartidores en 14 zonas de Monterrey, a partir del Excel del caso
+(`rappi_delivery_case_data.xlsx`). El proyecto tiene dos módulos:
 
-## Qué responde
+| Módulo | Qué hace | Entrada | Salida |
+|---|---|---|---|
+| **1 · Diagnóstico** | Explica por qué y cuándo se saturan las zonas, cuánto pesa la lluvia y si el pago a repartidores (earnings) está bien calibrado | Excel del caso | Reporte HTML, resumen y `parametros_modulo2.json` |
+| **2 · Motor de alertas** | Revisa el pronóstico de lluvia y avisa cuándo subir el earnings de cada zona, y cuándo volver al pago normal | `parametros_modulo2.json` + Open-Meteo | Avisos de texto, base SQLite y log de auditoría |
+
+## Instalación
+
+Requisito: [uv](https://docs.astral.sh/uv/). uv descarga Python 3.15 si no lo tienes.
+
+```bash
+git clone https://github.com/stephanieRivera12/reto-rappi.git
+cd reto-rappi
+uv sync                                                            # entorno y dependencias
+cp modulo2_motor_alertas/.env.example modulo2_motor_alertas/.env   # configuración del Módulo 2
+```
+
+Si ya habías clonado el repo, actualízalo con `git pull` y vuelve a correr `uv sync`: el Módulo 2
+añade dependencias.
+
+Todos los comandos se ejecutan desde la raíz del repositorio.
+
+## Módulo 1: diagnóstico operacional
+
+```bash
+uv run python modulo1_diagnostico/diagnostico.py      # análisis completo (~1 min)
+```
+
+Al terminar, la consola muestra las conclusiones de cada etapa y las rutas de los archivos escritos.
+Abre `modulo1_diagnostico/reporte.html` en el navegador.
+
+### Qué responde
 
 | Pregunta | Qué se analiza |
 |---|---|
@@ -19,7 +47,7 @@ Sus resultados alimentan el Módulo 2 (sistema de alertas).
 Cada pregunta tiene su hipótesis, su veredicto (se confirma, se descarta o tendencia), una gráfica
 y su conclusión. Las definiciones y criterios están en [`plan_analisis.md`](plan_analisis.md).
 
-## Resultados
+### Resultados
 
 Al ejecutarse, el script genera:
 
@@ -33,20 +61,6 @@ Al ejecutarse, el script genera:
 
 Ningún número del texto se escribe a mano: todos se calculan desde el Excel. Si cambia el Excel,
 cambian las cifras, las gráficas y el reporte.
-
-## Cómo ejecutarlo
-
-Requisito: [uv](https://docs.astral.sh/uv/). uv descarga Python 3.15 si no lo tienes.
-
-```bash
-git clone https://github.com/stephanieRivera12/reto-rappi.git
-cd reto-rappi
-uv sync                                               # crea el entorno e instala las dependencias
-uv run python modulo1_diagnostico/diagnostico.py      # análisis completo (~1 min)
-```
-
-Al terminar, la consola muestra las conclusiones de cada etapa y las rutas de los archivos escritos.
-Abre `modulo1_diagnostico/reporte.html` en el navegador.
 
 ### Opciones
 
@@ -62,17 +76,88 @@ Etapas disponibles: `etapa0` (revisión de datos), `p1`, `ha`, `p2`, `p3`, `p4`,
 Si el Excel tiene problemas (zonas faltantes, nulos, lluvia distinta entre zonas…), el script se
 detiene con un mensaje que dice qué falla.
 
+## Módulo 2: motor de alertas de lluvia
+
+Servicio de línea de comandos que mira la lluvia de la próxima hora en las 14 zonas y aplica las
+reglas del Módulo 1. No hace falta correr antes el Módulo 1: su `parametros_modulo2.json` ya está en
+el repositorio.
+
+### Cómo ejecutarlo
+
+```bash
+# Demo sin internet: repite la lluvia de una tarde de marzo de 2024, hora por hora
+uv run python modulo2_motor_alertas/alertas.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
+
+# En vivo: una sola revisión con el pronóstico de Open-Meteo
+uv run python modulo2_motor_alertas/alertas.py revisar
+
+# En vivo: servicio que revisa cada FRECUENCIA_MIN minutos (Ctrl-C para detenerlo)
+uv run python modulo2_motor_alertas/alertas.py servir
+```
+
+| Comando | Qué hace | Internet |
+|---|---|---|
+| `repetir --desde … --hasta …` | Borra la base de demo y revisa cada hora del rango (entre `2024-03-01T00` y `2024-03-30T23`, ambas incluidas) con la lluvia real del Excel. Termina con un resumen de aperturas, escalamientos, subidas y cierres | No |
+| `revisar` | Una revisión y termina. Si no hay nada nuevo, dice `Sin avisos para las HHh` | Sí |
+| `servir [--ciclos N]` | Revisa de forma continua; `--ciclos N` limita las revisiones. Exige `MODO=vivo` | Sí |
+
+Sin lluvia en el pronóstico, `revisar` y `servir` no abren alertas: para ver avisos usa `repetir`.
+
+Para ver los avisos de una sola hora, sin internet:
+
+```bash
+rm -f modulo2_motor_alertas/datos/repeticion.db*     # base de demo limpia
+```
+
+```bash
+MODO=repeticion FECHA_REPETICION=2024-03-12T19 uv run python modulo2_motor_alertas/alertas.py revisar
+```
+
+El primer comando importa: el motor recuerda las alertas abiertas y no repite un aviso, así que
+sobre una base que ya pasó por esa hora responde `Sin avisos para las 19h`.
+
+### Cómo se ve un aviso
+
+```
+Zona: Santiago
+Precipitación esperada: 7.2 mm/hr en la próxima hora
+Riesgo: ALTO (ratio proyectado ~2.4 basado en histórico)
+Acción recomendada: subir earnings de 55 a 74 MXN en los próximos 30 min
+Zonas secundarias a monitorear: Carretera Nacional
+```
+
+### Cómo decide
+
+- **ALTO**: llueve y el ratio proyectado de la zona llega a 1.8; recomienda cuánto subir el earnings
+  (tope 97 MXN).
+- **MEDIO**: el ratio queda entre 1.51 y 1.8; avisa para vigilar sin subir el pago.
+- **Sin repetir**: una alerta abierta por zona. Solo hay mensaje al abrir, escalar de MEDIO a ALTO,
+  subir el pago 5 MXN o más, o cerrar una alerta ALTO cuando deja de llover.
+
+Los números salen del Módulo 1; la política (percentil de cobertura, horas de anticipación, paso
+mínimo de subida, frecuencia) se ajusta en el `.env`.
+
+### Más detalle
+
+- [`modulo2_motor_alertas/README.md`](modulo2_motor_alertas/README.md): variables del `.env`, códigos
+  de salida, salidas y limitaciones.
+- [`motor_decision.md`](modulo2_motor_alertas/docs/motor_decision.md): fórmulas y reglas del motor.
+- Diagramas: [arquitectura](modulo2_motor_alertas/docs/modelo-alertas-puertos-adaptadores-y-outbox-light.svg),
+  [secuencia](modulo2_motor_alertas/docs/modelo-secuencia.svg) y
+  [modelo de datos](modulo2_motor_alertas/docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg).
+
 ## Pruebas
 
 ```bash
-uv run pytest            # pruebas rápidas (contrato del Módulo 2 y utilidades), ~1 s
-uv run pytest -m e2e     # ejecuta el análisis completo y compara cada afirmación y cada gráfica
-                         # con un recálculo independiente sobre el Excel, ~1 min
+uv run pytest            # pruebas rápidas de los dos módulos, ~30 s
+uv run pytest -m e2e     # análisis y CLI de punta a punta, ~3 min
+uv run pytest -m red     # contra el Open-Meteo real (requiere internet)
 uv run pip-audit         # vulnerabilidades en las dependencias
 ```
 
-Las pruebas e2e comprueban, entre otras cosas, que lo que dibuja cada gráfica coincide con los datos,
-que el JSON es reproducible byte a byte y que el reporte no carga nada de internet.
+Las pruebas e2e del Módulo 1 comprueban, entre otras cosas, que lo que dibuja cada gráfica coincide
+con los datos, que el JSON es reproducible byte a byte y que el reporte no carga nada de internet.
+Las del Módulo 2 ejecutan la CLI real, incluidos casos frontera y de seguridad.
 
 ## Estructura
 
@@ -80,25 +165,26 @@ que el JSON es reproducible byte a byte y que el reporte no carga nada de intern
 ├── rappi_delivery_case_data.xlsx      # datos del caso
 ├── rappi_ai_engineer_case.docx.pdf    # enunciado del reto
 ├── plan_analisis.md                   # qué se analiza y con qué criterios (fuente de verdad)
-├── docs/superpowers/                  # diseño (spec) y plan de implementación
-└── modulo1_diagnostico/
-    ├── diagnostico.py                 # análisis completo + generación del reporte
-    ├── reporte_plantilla.html         # maqueta del reporte
-    ├── resumen_plantilla.md           # maqueta del resumen
-    ├── contrato_modulo2/              # construcción y validación del JSON para el Módulo 2
-    └── tests/                         # pruebas del contrato y de las afirmaciones
+├── docs/superpowers/                  # diseños (spec) y planes de implementación
+├── modulo1_diagnostico/
+│   ├── diagnostico.py                 # análisis completo + generación del reporte
+│   ├── reporte_plantilla.html         # maqueta del reporte
+│   ├── resumen_plantilla.md           # maqueta del resumen
+│   ├── contrato_modulo2/              # construcción y validación del JSON para el Módulo 2
+│   └── tests/                         # pruebas del contrato y de las afirmaciones
+└── modulo2_motor_alertas/
+    ├── alertas.py                     # CLI: servir, revisar, repetir
+    ├── .env.example                   # plantilla de configuración
+    ├── motor_alertas/
+    │   ├── dominio/                   # reglas del motor
+    │   ├── aplicacion/                # casos de uso
+    │   ├── adaptadores/               # SQLite, Open-Meteo, Excel, JSON, relojes, log
+    │   ├── puertos.py                 # interfaces entre aplicación y adaptadores
+    │   └── composicion.py             # ensambla todo según el .env
+    ├── docs/                          # reglas y diagramas
+    ├── spike/apis/                    # comparación de APIs de clima
+    └── tests/
 ```
-
-## Módulo 2: alertas de lluvia
-
-Servicio de línea de comandos que revisa el pronóstico de lluvia y emite avisos de earnings con las
-reglas del Módulo 1. Comandos `servir`, `revisar` y `repetir` (demo con lluvia de marzo de 2024):
-
-```bash
-uv run python modulo2_motor_alertas/alertas.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
-```
-
-Configuración, comandos y limitaciones en [`modulo2_motor_alertas/README.md`](modulo2_motor_alertas/README.md).
 
 ## Limitaciones
 
@@ -108,3 +194,5 @@ Configuración, comandos y limitaciones en [`modulo2_motor_alertas/README.md`](m
 - Son 14 zonas: que un patrón coincida con los atributos de las zonas no lo prueba.
 - El pago se fija mirando la demanda, así que su efecto sobre los repartidores no se puede leer
   como causal.
+- El modo repetición usa la lluvia ya ocurrida como pronóstico: sirve para demostrar el flujo, no
+  para medir la calidad del pronóstico real.

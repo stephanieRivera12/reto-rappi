@@ -17,8 +17,6 @@ uv sync
 cp modulo2_motor_alertas/.env.example modulo2_motor_alertas/.env   # ajusta lo que necesites
 ```
 
-El `.env` no se sube a git. Las variables del proceso ganan sobre las del archivo.
-
 | Grupo | Variables |
 |---|---|
 | Rutas (dentro del repo) | `RUTA_BD`, `RUTA_BD_REPETICION`, `RUTA_LOG`, `RUTA_LOG_REPETICION`, `RUTA_PARAMETROS_MODULO1`, `RAPPI_EXCEL` |
@@ -71,6 +69,8 @@ MODO=repeticion FECHA_REPETICION=2024-03-12T19 \
 
 Muestra los bloques con el formato del caso (zona, precipitación, riesgo, acción recomendada y
 zonas secundarias).
+Si la base de repetición ya pasó por esa hora (por ejemplo, después de `repetir`), responde
+`Sin avisos para las 19h`; bórrala antes con `rm -f modulo2_motor_alertas/datos/repeticion.db*`.
 
 ## Salidas
 

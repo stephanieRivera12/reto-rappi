@@ -87,15 +87,17 @@ uv run python modulo3_agente_telegram/agente.py <comando>
 | Comando | Qué hace |
 |---|---|
 | `probar` | Envía un mensaje de prueba fijo y hace una redacción mínima con Gemini. Dice qué funcionó |
-| `repetir --desde … --hasta …` | Repite horas de marzo de 2024 con la lluvia del Excel y **envía mensajes reales**. Al final envía el resumen de cada fecha del rango |
+| `repetir --desde … --hasta …` | Repite horas de marzo de 2024 con la lluvia del Excel y **envía mensajes reales**. Al final envía el resumen de cada fecha del rango (solo ese: durante la repetición no se manda el de `HORA_RESUMEN`); se corta en el primer resumen que no se pueda publicar |
 | `revisar` | Una revisión con el pronóstico de Open-Meteo; envía lo que haya |
 | `servir [--ciclos N]` | Revisa cada `FRECUENCIA_MIN` minutos y envía el resumen del día al pasar `HORA_RESUMEN`. Exige `MODO=vivo` |
-| `resumen --fecha AAAA-MM-DD` | Envía el resumen de un día (vivo o repetición según `MODO`). En repetición la fecha debe estar entre `2024-03-01` y `2024-03-30`, el mismo rango de `repetir`; fuera de él sale con código 2 y una línea de error, sin enviar nada |
+| `resumen --fecha AAAA-MM-DD` | Envía el resumen de un día (vivo o repetición según `MODO`). En repetición la fecha debe estar entre `2024-03-01` y `2024-03-30`, el mismo rango de `repetir`; fuera de él sale con código 2 y una línea de error, sin enviar nada. Si ese resumen ya se envió, lo dice y sale con 0. Antes despacha los avisos que hubieran quedado pendientes (arranca como los demás comandos) |
 
-Códigos de salida, los mismos del Módulo 2: **0** todo bien; **1** la revisión no tuvo dato, el
-canal no pudo publicar o `probar` encontró un fallo; **2** configuración o paso 0 inválidos;
-**3** falló la base de datos o el disco. Un fallo de Gemini no cambia el código: se envía la
-plantilla. Si Telegram falla, el aviso queda pendiente y se reintenta en el siguiente ciclo.
+Códigos de salida, los mismos del Módulo 2: **0** todo bien; **1** `revisar` no tuvo dato,
+`probar` encontró un fallo, o `repetir` o `resumen` no pudieron publicar un resumen; **2**
+configuración o paso 0 inválidos; **3** falló la base de datos o el disco. Un fallo de Gemini no
+cambia el código: se envía la plantilla. Si Telegram falla con un aviso, el código tampoco cambia
+(como en el Módulo 2): el aviso queda pendiente y se reintenta en el siguiente ciclo. `revisar` y
+`servir` lo dicen al terminar con una línea en stderr, `N avisos pendientes de publicar`.
 
 ## 3. Ensayo con `probar`
 
@@ -183,7 +185,8 @@ tabla debe llenarse con los tokens medidos, no con esta estimación.
 - **Gemini Flash en el plan gratuito.** Redactar un aviso corto no necesita un modelo grande: Flash
   es rápido y la demo cuesta $0. La cuota es por proyecto, por eso hay dos claves.
 - **El LLM solo redacta, no decide.** El motor (Módulo 2) decide nivel, pago y hora; el LLM pone
-  esos datos en palabras. `verificar` comprueba que estén todos y que no haya números de más.
+  esos datos en palabras. `verificar` comprueba que estén todos y que no haya números de más ni
+  un nivel, una intensidad o una "tormenta" que los datos no traen.
   Si falla, hay un reintento diciéndole qué corregir y, si vuelve a fallar, la plantilla.
 - **LangChain solo en el borde.** Se usa en un archivo (`adaptadores/llm_langchain.py`) para el
   prompt y el cliente de Gemini. No hay agentes ni herramientas: el flujo es fijo y verificable.
@@ -192,6 +195,12 @@ tabla debe llenarse con los tokens medidos, no con esta estimación.
 - **Reintentos con backoff exponencial** (1, 2, 4 s… sin pasar `BACKOFF_MAX_S`) para cuota, 5xx,
   red y tiempo agotado. Los 400, 401 y 403 no se reintentan.
 - **Telegram en texto plano**, sin `parse_mode`: un carácter del LLM no puede romper el envío.
+  El límite de 4096 se mide en unidades UTF-16, como lo cuenta Telegram (un emoji cuenta dos).
+- **Telegram con httpx2 y no con `urllib`** (lo que decía el diseño): httpx2 ya llega como
+  dependencia de google-genai y da tiempos de espera y errores de red claros. Como anota cada
+  petición con su URL, y la de Telegram lleva el token, su logger se silencia por debajo de ERROR.
+- **El resumen tiene su propio límite de salida** (4096 tokens; las alertas, 1024): lleva una línea
+  por alerta y el de la demo (40 alertas) ya no cabría en 1024.
 
 Trade-offs:
 
@@ -244,6 +253,11 @@ la corrida de `repetir` sobre ese día.
   de la alerta, porque no sabemos qué habría pasado sin ese pago.
 - **La verificación compara texto**: no entiende sinónimos de números ("setenta y nueve"). Con más
   tiempo mediríamos la tasa de rechazo con la tabla `alucinaciones` y ajustaríamos el prompt.
+- **La verificación es global por grupo, no por bloque.** Las cifras permitidas son las de todas
+  las zonas del mensaje: un número o un nivel de otra zona del mismo grupo no se detecta si el LLM
+  lo pone en el bloque equivocado.
+- **Un mensaje largo que falla a medias se duplica en parte.** Si Telegram rechaza un trozo
+  intermedio, los trozos ya publicados se vuelven a enviar cuando se reintenta el grupo.
 - **El bot solo envía.** No recibe respuestas del manager (p. ej. confirmar que subió el pago);
   sería el siguiente paso para cerrar el ciclo.
 - **Un proceso por base**, como el Módulo 2. Sin despliegue en la nube.

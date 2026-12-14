@@ -8,6 +8,7 @@ from motor_alertas.dominio.tipos import (
     Accion,
     Alerta,
     AvisoPendiente,
+    CambiosAlertas,
     DatosModulo1,
     Decision,
     EntradaRegistro,
@@ -20,10 +21,11 @@ from motor_alertas.dominio.tipos import (
     ZonaGeografica,
     ZonaReferencia,
 )
-from motor_alertas.puertos import NotificacionFallida, PronosticoNoDisponible
+from motor_alertas.puertos import AlertasCambiaron, NotificacionFallida, PronosticoNoDisponible
 
 SIN_LLUVIA = MmPorHora(0.0)
 VERSION_BD = 1
+ACCIONES_SOBRE_ABIERTA = frozenset({Accion.ESCALAR, Accion.SUBIR, Accion.CERRAR})
 
 
 @dataclass
@@ -115,17 +117,21 @@ class AlertasEnMemoria:
     def abiertas(self) -> Mapping[NombreZona, Alerta]:
         return dict(self.alertas)
 
-    def guardar(self, revision_en: datetime, decisiones: tuple[Decision, ...]) -> None:
+    def guardar(self, cambios: CambiosAlertas) -> None:
         if self._falla:
             raise RuntimeError("disco lleno")
-        for decision in decisiones:
+        if cambios.abiertas_previas != self.alertas:
+            raise AlertasCambiaron("las abiertas cambiaron")
+        for decision in cambios.decisiones:
             self._aplicar(decision)
-        self._bandeja.agregar(revision_en, decisiones)
-        self.guardados.append(revision_en)
+        self._bandeja.agregar(cambios.revision_en, cambios.decisiones)
+        self.guardados.append(cambios.revision_en)
 
     def _aplicar(self, decision: Decision) -> None:
+        if decision.accion in ACCIONES_SOBRE_ABIERTA and decision.zona not in self.alertas:
+            raise AlertasCambiaron(f"{decision.zona} no tiene alerta abierta")
         if decision.accion is Accion.CERRAR:
-            self.alertas.pop(decision.zona, None)
+            del self.alertas[decision.zona]
         elif decision.alerta is not None:
             self.alertas[decision.zona] = replace(decision.alerta, id=len(self.alertas) + 1)
 

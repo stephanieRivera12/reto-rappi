@@ -10,6 +10,8 @@ from motor_alertas.adaptadores.sqlite.conexion import consulta, transaccion
 from motor_alertas.dominio.tipos import (
     Accion,
     Alerta,
+    Aviso,
+    CambiosAlertas,
     Decision,
     MmPorHora,
     Mxn,
@@ -17,6 +19,7 @@ from motor_alertas.dominio.tipos import (
     NombreZona,
     Ratio,
 )
+from motor_alertas.puertos import AlertasCambiaron
 
 ESTADO_ABIERTA = "abierta"
 ESTADO_CERRADA = "cerrada"
@@ -59,68 +62,100 @@ def _alerta(fila: sqlite3.Row) -> Alerta:
     )
 
 
+def _leer_abiertas(conexion: sqlite3.Connection) -> dict[NombreZona, Alerta]:
+    filas = conexion.execute(SQL_ABIERTAS, (ESTADO_ABIERTA,)).fetchall()
+    return {NombreZona(f["zona"]): _alerta(f) for f in filas}
+
+
+class _Escritor:
+    """Aplica las decisiones de una revisión sobre una transacción abierta."""
+
+    def __init__(self, conexion: sqlite3.Connection, revision_en: datetime) -> None:
+        self._conexion = conexion
+        self._momento = revision_en.isoformat()
+
+    def escribir(self, decision: Decision) -> None:
+        alerta_id = self._aplicar(decision)
+        if decision.aviso is not None:
+            self._insertar_aviso(decision.aviso, alerta_id)
+
+    def _aplicar(self, d: Decision) -> int | None:
+        if d.accion is Accion.ABRIR:
+            return self._abrir(d.alerta)
+        if d.accion is Accion.NADA:
+            return None
+        alerta_id = self._id_abierta(d.zona)
+        if d.accion is Accion.CERRAR:
+            self._conexion.execute(
+                SQL_CERRAR, (ESTADO_CERRADA, self._momento, self._momento, alerta_id)
+            )
+        else:
+            self._actualizar(d.alerta, alerta_id)
+        return alerta_id
+
+    def _abrir(self, alerta: Alerta) -> int | None:
+        cursor = self._conexion.execute(
+            SQL_ABRIR,
+            (
+                alerta.zona,
+                alerta.nivel.value,
+                ESTADO_ABIERTA,
+                alerta.mm,
+                alerta.ratio,
+                alerta.earnings_mxn,
+                alerta.abierta_en.isoformat(),
+                alerta.actualizada_en.isoformat(),
+            ),
+        )
+        return cursor.lastrowid
+
+    def _actualizar(self, alerta: Alerta, alerta_id: int) -> None:
+        self._conexion.execute(
+            SQL_ACTUALIZAR,
+            (
+                alerta.nivel.value,
+                alerta.mm,
+                alerta.ratio,
+                alerta.earnings_mxn,
+                alerta.actualizada_en.isoformat(),
+                alerta_id,
+            ),
+        )
+
+    def _id_abierta(self, zona: NombreZona) -> int:
+        fila = self._conexion.execute(SQL_ID_ABIERTA, (zona, ESTADO_ABIERTA)).fetchone()
+        if fila is None:
+            raise AlertasCambiaron(f"{zona} ya no tiene alerta abierta")
+        return fila["id"]
+
+    def _insertar_aviso(self, aviso: Aviso, alerta_id: int | None) -> None:
+        self._conexion.execute(
+            SQL_AVISO,
+            (
+                alerta_id,
+                self._momento,
+                aviso.tipo.value,
+                aviso.pago_de,
+                aviso.pago_a,
+                a_json(aviso),
+                self._momento,
+            ),
+        )
+
+
 class SqliteAlertas:
     def __init__(self, ruta: Path) -> None:
         self._ruta = ruta
 
     def abiertas(self) -> Mapping[NombreZona, Alerta]:
         with consulta(self._ruta) as conexion:
-            filas = conexion.execute(SQL_ABIERTAS, (ESTADO_ABIERTA,)).fetchall()
-        return {NombreZona(f["zona"]): _alerta(f) for f in filas}
+            return _leer_abiertas(conexion)
 
-    def guardar(self, revision_en: datetime, decisiones: tuple[Decision, ...]) -> None:
-        """Todo o nada: si una decisión o un aviso falla, no queda ninguna fila."""
+    def guardar(self, cambios: CambiosAlertas) -> None:
+        """Todo o nada; las abiertas se releen dentro de la transacción y deben seguir iguales."""
         with transaccion(self._ruta) as conexion:
-            for decision in decisiones:
-                alerta_id = self._aplicar(conexion, revision_en, decision)
-                if decision.aviso is not None:
-                    self._insertar_aviso(conexion, revision_en, decision, alerta_id)
-
-    @staticmethod
-    def _aplicar(conexion: sqlite3.Connection, revision_en: datetime, d: Decision) -> int | None:
-        alerta = d.alerta
-        if d.accion is Accion.ABRIR:
-            cursor = conexion.execute(
-                SQL_ABRIR,
-                (
-                    d.zona,
-                    alerta.nivel.value,
-                    ESTADO_ABIERTA,
-                    alerta.mm,
-                    alerta.ratio,
-                    alerta.earnings_mxn,
-                    alerta.abierta_en.isoformat(),
-                    alerta.actualizada_en.isoformat(),
-                ),
-            )
-            return cursor.lastrowid
-        if d.accion is Accion.NADA:
-            return None
-        alerta_id = conexion.execute(SQL_ID_ABIERTA, (d.zona, ESTADO_ABIERTA)).fetchone()["id"]
-        if d.accion is Accion.CERRAR:
-            momento = revision_en.isoformat()
-            conexion.execute(SQL_CERRAR, (ESTADO_CERRADA, momento, momento, alerta_id))
-        else:
-            conexion.execute(
-                SQL_ACTUALIZAR,
-                (
-                    alerta.nivel.value,
-                    alerta.mm,
-                    alerta.ratio,
-                    alerta.earnings_mxn,
-                    alerta.actualizada_en.isoformat(),
-                    alerta_id,
-                ),
-            )
-        return alerta_id
-
-    @staticmethod
-    def _insertar_aviso(
-        conexion: sqlite3.Connection, revision_en: datetime, d: Decision, alerta_id: int | None
-    ) -> None:
-        aviso = d.aviso
-        momento = revision_en.isoformat()
-        conexion.execute(
-            SQL_AVISO,
-            (alerta_id, momento, aviso.tipo.value, aviso.pago_de, aviso.pago_a, a_json(aviso), momento),
-        )
+            if _leer_abiertas(conexion) != dict(cambios.abiertas_previas):
+                raise AlertasCambiaron("las alertas abiertas cambiaron desde la decisión")
+            escritor = _Escritor(conexion, cambios.revision_en)
+            for decision in cambios.decisiones:
+                escritor.escribir(decision)

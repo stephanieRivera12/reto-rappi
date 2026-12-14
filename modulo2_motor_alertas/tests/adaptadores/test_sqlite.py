@@ -12,10 +12,12 @@ from motor_alertas.adaptadores.sqlite.bandeja import SqliteBandejaSalida
 from motor_alertas.adaptadores.sqlite.conexion import abrir
 from motor_alertas.adaptadores.sqlite.esquema import SqliteEsquema
 from motor_alertas.adaptadores.sqlite.referencia import SqliteReferencia
+from motor_alertas.puertos import AlertasCambiaron, ReferenciaInvalida
 from motor_alertas.dominio.tipos import (
     Accion,
     Alerta,
     Aviso,
+    CambiosAlertas,
     Decision,
     MmPorHora,
     Mxn,
@@ -87,6 +89,11 @@ def _decision(zona: NombreZona, accion=Accion.ABRIR, tipo=TipoAviso.ABRE, **extr
     return Decision(zona, accion, proyeccion, alerta, _aviso(zona, tipo), "prueba")
 
 
+def _guardar(repo: SqliteAlertas, revision: datetime, *decisiones: Decision) -> None:
+    """Guarda con las abiertas de ahora como base, igual que una revisión sin interferencias."""
+    repo.guardar(CambiosAlertas(revision, decisiones, repo.abiertas()))
+
+
 def _filas(ruta: Path, tabla: str) -> int:
     conexion = abrir(ruta)
     try:
@@ -108,7 +115,7 @@ def test_migrar_crea_las_seis_tablas(tmp_path):
 
 def test_migrar_dos_veces_no_cambia_nada(con_referencia, referencia_real):
     zona = _nombre(referencia_real)
-    SqliteAlertas(con_referencia).guardar(REVISION_1, (_decision(zona),))
+    _guardar(SqliteAlertas(con_referencia), REVISION_1, _decision(zona))
     version = SqliteEsquema(con_referencia).migrar()
     assert version == VERSION_INICIAL
     assert list(SqliteAlertas(con_referencia).abiertas()) == [zona]
@@ -116,7 +123,7 @@ def test_migrar_dos_veces_no_cambia_nada(con_referencia, referencia_real):
 
 def test_indice_rechaza_segunda_alerta_abierta(con_referencia, referencia_real):
     zona = _nombre(referencia_real)
-    SqliteAlertas(con_referencia).guardar(REVISION_1, (_decision(zona),))
+    _guardar(SqliteAlertas(con_referencia), REVISION_1, _decision(zona))
     conexion = abrir(con_referencia)
     with pytest.raises(sqlite3.IntegrityError):
         conexion.execute(
@@ -129,13 +136,35 @@ def test_indice_rechaza_segunda_alerta_abierta(con_referencia, referencia_real):
 
 def test_reemplazar_referencia_conserva_ids_y_alertas(con_referencia, referencia_real):
     zona = _nombre(referencia_real)
-    SqliteAlertas(con_referencia).guardar(REVISION_1, (_decision(zona),))
+    _guardar(SqliteAlertas(con_referencia), REVISION_1, _decision(zona))
     antes = abrir(con_referencia).execute("SELECT id FROM zonas WHERE nombre = ?", (zona,)).fetchone()[0]
     SqliteReferencia(con_referencia).reemplazar(referencia_real)
     despues = abrir(con_referencia).execute("SELECT id FROM zonas WHERE nombre = ?", (zona,)).fetchone()[0]
     assert antes == despues
     assert zona in SqliteAlertas(con_referencia).abiertas()
     assert _filas(con_referencia, "base_ratio") == FILAS_BASE_RATIO
+
+
+def _sin_secundarias(referencia, cuantas: int):
+    zonas = tuple(replace(z, secundarias=()) for z in referencia.zonas[:cuantas])
+    return replace(referencia, zonas=zonas)
+
+
+def test_recargar_con_menos_zonas_borra_las_que_no_tienen_alertas(ruta, referencia_real):
+    repo = SqliteReferencia(ruta)
+    repo.reemplazar(_sin_secundarias(referencia_real, 2))
+    repo.reemplazar(_sin_secundarias(referencia_real, 1))
+    assert [z.nombre for z in repo.leer().zonas] == [_nombre(referencia_real)]
+
+
+def test_recargar_sin_una_zona_con_alertas_falla_nombrandola(ruta, referencia_real):
+    repo = SqliteReferencia(ruta)
+    repo.reemplazar(_sin_secundarias(referencia_real, 2))
+    con_alerta = _nombre(referencia_real, 1)
+    _guardar(SqliteAlertas(ruta), REVISION_1, _decision(con_alerta))
+    with pytest.raises(ReferenciaInvalida, match=con_alerta):
+        repo.reemplazar(_sin_secundarias(referencia_real, 1))
+    assert len(repo.leer().zonas) == 2  # nada cambió
 
 
 def test_leer_referencia_ida_y_vuelta(con_referencia, referencia_real):
@@ -147,8 +176,6 @@ def test_leer_referencia_ida_y_vuelta(con_referencia, referencia_real):
 
 
 def test_leer_sin_referencia_avisa(ruta):
-    from motor_alertas.puertos import ReferenciaInvalida
-
     with pytest.raises(ReferenciaInvalida):
         SqliteReferencia(ruta).leer()
 
@@ -165,18 +192,19 @@ def test_nombre_con_comillas_no_rompe_sql(ruta, referencia_real):
 def test_guardar_ciclo_abrir_subir_cerrar(con_referencia, referencia_real):
     zona = _nombre(referencia_real)
     repo = SqliteAlertas(con_referencia)
-    repo.guardar(REVISION_1, (_decision(zona),))
+    _guardar(repo, REVISION_1, _decision(zona))
     abierta = repo.abiertas()[zona]
     assert abierta.id is not None and abierta.earnings_mxn is None
     subida = _alerta(zona, NivelRiesgo.ALTO, Mxn(60.0), REVISION_2)
-    repo.guardar(
+    _guardar(
+        repo,
         REVISION_2,
-        (replace(_decision(zona, Accion.SUBIR, TipoAviso.SUBE), alerta=subida),),
+        replace(_decision(zona, Accion.SUBIR, TipoAviso.SUBE), alerta=subida),
     )
     actual = repo.abiertas()[zona]
     assert (actual.id, actual.nivel, actual.earnings_mxn) == (abierta.id, NivelRiesgo.ALTO, 60.0)
     assert actual.actualizada_en == REVISION_2
-    repo.guardar(REVISION_2, (_decision(zona, Accion.CERRAR, TipoAviso.CIERRA),))
+    _guardar(repo, REVISION_2, _decision(zona, Accion.CERRAR, TipoAviso.CIERRA))
     assert repo.abiertas() == {}
     cerrada = abrir(con_referencia).execute("SELECT estado, cerrada_en FROM alertas").fetchone()
     assert tuple(cerrada) == ("cerrada", REVISION_2.isoformat())
@@ -185,7 +213,7 @@ def test_guardar_ciclo_abrir_subir_cerrar(con_referencia, referencia_real):
 def test_nada_no_escribe(con_referencia, referencia_real):
     zona = _nombre(referencia_real)
     sin_aviso = replace(_decision(zona, Accion.NADA), alerta=None, aviso=None)
-    SqliteAlertas(con_referencia).guardar(REVISION_1, (sin_aviso,))
+    _guardar(SqliteAlertas(con_referencia), REVISION_1, sin_aviso)
     assert _filas(con_referencia, "alertas") == _filas(con_referencia, "mensajes") == 0
 
 
@@ -193,15 +221,15 @@ def test_guardar_es_atomico(con_referencia, referencia_real):
     primera, segunda = _nombre(referencia_real, 0), _nombre(referencia_real, 1)
     duplicada = (_decision(primera), _decision(segunda), _decision(segunda))
     with pytest.raises(sqlite3.IntegrityError):
-        SqliteAlertas(con_referencia).guardar(REVISION_1, duplicada)
+        _guardar(SqliteAlertas(con_referencia), REVISION_1, *duplicada)
     assert _filas(con_referencia, "alertas") == 0
     assert _filas(con_referencia, "mensajes") == 0
 
 
 def _guardar_dos_revisiones(ruta: Path, referencia) -> None:
     repo = SqliteAlertas(ruta)
-    repo.guardar(REVISION_2, (_decision(_nombre(referencia, 2)),))
-    repo.guardar(REVISION_1, (_decision(_nombre(referencia, 0)), _decision(_nombre(referencia, 1))))
+    _guardar(repo, REVISION_2, _decision(_nombre(referencia, 2)))
+    _guardar(repo, REVISION_1, _decision(_nombre(referencia, 0)), _decision(_nombre(referencia, 1)))
 
 
 def test_pendientes_agrupados_por_revision(con_referencia, referencia_real):
@@ -239,3 +267,31 @@ def test_anotar_fallo_suma_intentos(con_referencia, referencia_real):
     ).fetchall()
     assert [tuple(f) for f in filas] == [(2, ERROR_DE_ENVIO, None)] * 2
     assert len(bandeja.pendientes()) == 2
+
+
+def test_guardar_rechaza_si_las_abiertas_cambiaron_desde_la_decision(con_referencia, referencia_real):
+    zona = _nombre(referencia_real)
+    repo = SqliteAlertas(con_referencia)
+    _guardar(repo, REVISION_1, _decision(zona))
+    base = repo.abiertas()
+    _guardar(SqliteAlertas(con_referencia), REVISION_2, _decision(zona, Accion.CERRAR, TipoAviso.CIERRA))
+    mensajes = _filas(con_referencia, "mensajes")
+
+    with pytest.raises(AlertasCambiaron):
+        repo.guardar(CambiosAlertas(REVISION_2, (_decision(_nombre(referencia_real, 1)),), base))
+
+    assert _filas(con_referencia, "mensajes") == mensajes
+    assert _filas(con_referencia, "alertas") == 1
+
+
+@pytest.mark.parametrize(
+    ("accion", "tipo"),
+    [(Accion.ESCALAR, TipoAviso.ESCALA), (Accion.SUBIR, TipoAviso.SUBE), (Accion.CERRAR, TipoAviso.CIERRA)],
+)
+def test_actualizar_o_cerrar_sin_alerta_abierta_es_conflicto_no_typeerror(
+    con_referencia, referencia_real, accion, tipo
+):
+    zona = _nombre(referencia_real)
+    with pytest.raises(AlertasCambiaron):
+        _guardar(SqliteAlertas(con_referencia), REVISION_1, _decision(zona, accion, tipo))
+    assert _filas(con_referencia, "mensajes") == 0

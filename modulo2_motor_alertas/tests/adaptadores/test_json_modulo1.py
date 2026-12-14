@@ -85,6 +85,16 @@ def test_nombres_nfd_se_normalizan_a_nfc(tmp_path):
     assert all(n == unicodedata.normalize("NFC", n) for n in datos.funciones)
 
 
+def test_zonas_que_chocan_al_normalizar_fallan_nombrandola(tmp_path):
+    def duplicar_en_nfd(datos):
+        datos[CLAVE_ZONAS][unicodedata.normalize("NFD", ZONA_CON_ACENTO)] = datos[CLAVE_ZONAS][
+            ZONA_CON_ACENTO
+        ]
+
+    with pytest.raises(ReferenciaInvalida, match=f"duplicadas.*{ZONA_CON_ACENTO}"):
+        _leer(_copia_modificada(tmp_path, duplicar_en_nfd))
+
+
 def test_sin_categoria_saturacion_falla_con_error_nombrado(tmp_path):
     def renombrar(datos):
         for categoria in datos["categorias_ratio"]:

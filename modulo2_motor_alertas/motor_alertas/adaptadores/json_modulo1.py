@@ -2,6 +2,7 @@
 
 import json
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -52,6 +53,15 @@ PERCENTIL_90 = "p90"
 
 def _nfc(texto: str) -> str:
     return unicodedata.normalize(FORMA_NORMAL, texto)
+
+
+def _verificar_sin_duplicados(nombres: list[str]) -> None:
+    """Dos claves que difieren solo en la forma Unicode serían la misma zona."""
+    repetidas = [n for n, veces in Counter(_nfc(n) for n in nombres).items() if veces > 1]
+    if repetidas:
+        raise ReferenciaInvalida(
+            f"zonas duplicadas en el JSON del Módulo 1: {', '.join(sorted(repetidas))}"
+        )
 
 
 def _cargar(ruta: Path) -> dict:
@@ -135,6 +145,7 @@ class JsonModulo1:
     def leer(self) -> DatosModulo1:
         datos = _cargar(self._ruta_json)
         _validar(datos, _cargar(self._ruta_esquema))
+        _verificar_sin_duplicados(list(datos[CLAVE_ZONAS]))
         return DatosModulo1(
             parametros=_parametros(datos),
             funciones={

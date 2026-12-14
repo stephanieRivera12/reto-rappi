@@ -86,3 +86,12 @@ def test_preparar_base_zonas_que_no_casan(referencia_real):
     assert SANTIAGO in str(error.value)
     assert CARRETERA in str(error.value)
     assert repositorio.referencia is None
+
+
+def test_preparar_base_rechaza_zonas_duplicadas_en_el_excel(referencia_real):
+    caso, repositorio, _ = _preparar(
+        referencia_real, {SANTIAGO: FUNCION}, (_geografica(SANTIAGO), _geografica(SANTIAGO))
+    )
+    with pytest.raises(ReferenciaInvalida, match=f"Excel.*{SANTIAGO}"):
+        caso.ejecutar()
+    assert repositorio.referencia is None

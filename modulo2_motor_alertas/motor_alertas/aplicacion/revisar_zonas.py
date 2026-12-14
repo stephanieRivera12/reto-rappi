@@ -1,18 +1,19 @@
 """Una revisión: pronóstico, decisión, guardado (outbox) y auditoría."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from motor_alertas.dominio.proyeccion import hora_objetivo, horas_del_horizonte
 from motor_alertas.dominio.tipos import (
+    CambiosAlertas,
     Decision,
     EntradaMotor,
     EntradaRegistro,
     Politica,
-    Pronostico,
     ResultadoRevision,
 )
 from motor_alertas.puertos import (
+    AlertasCambiaron,
     FuentePronostico,
     MotorDecision,
     PronosticoNoDisponible,
@@ -24,6 +25,7 @@ from motor_alertas.puertos import (
 
 EVENTO_SIN_DATO = "sin_dato"
 EVENTO_DECISION = "decision"
+EVENTO_CONFLICTO = "conflicto_alertas"
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,21 +66,25 @@ class RevisarZonas:
         decisiones = self._d.motor.decidir(
             EntradaMotor(referencia, self._d.politica, pronostico, abiertas, ahora)
         )
-        self._d.alertas.guardar(ahora, decisiones)
-        self._registrar_decisiones(revision, pronostico, decisiones)
+        con_origen = replace(_entrada(revision, EVENTO_DECISION), origen=pronostico.origen)
+        try:
+            self._d.alertas.guardar(CambiosAlertas(ahora, decisiones, abiertas))
+        except AlertasCambiaron:
+            self._d.registro.registrar(replace(con_origen, evento=EVENTO_CONFLICTO))
+            return ResultadoRevision(revision.objetivo, (), sin_dato=False)
+        self._registrar_decisiones(con_origen, decisiones)
         return ResultadoRevision(revision.objetivo, decisiones, sin_dato=False)
 
     def _registrar_sin_dato(self, revision: _Revision) -> None:
-        self._d.registro.registrar(
-            EntradaRegistro(revision.en, revision.objetivo, None, None, EVENTO_SIN_DATO)
-        )
+        self._d.registro.registrar(_entrada(revision, EVENTO_SIN_DATO))
 
     def _registrar_decisiones(
-        self, revision: _Revision, pronostico: Pronostico, decisiones: tuple[Decision, ...]
+        self, base: EntradaRegistro, decisiones: tuple[Decision, ...]
     ) -> None:
         for decision in decisiones:
-            self._d.registro.registrar(
-                EntradaRegistro(
-                    revision.en, revision.objetivo, pronostico.origen, decision, EVENTO_DECISION
-                )
-            )
+            self._d.registro.registrar(replace(base, decision=decision))
+
+
+def _entrada(revision: _Revision, evento: str) -> EntradaRegistro:
+    """Línea de auditoría de la revisión, sin origen ni decisión todavía."""
+    return EntradaRegistro(revision.en, revision.objetivo, None, None, evento)

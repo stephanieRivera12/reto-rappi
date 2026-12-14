@@ -45,6 +45,10 @@ ON CONFLICT(id) DO UPDATE SET
     pago_tope_mxn = excluded.pago_tope_mxn
 """
 SQL_ID_DE_ZONA = "SELECT id FROM zonas WHERE nombre = ?"
+SQL_NOMBRES_DE_ZONAS = "SELECT nombre FROM zonas"
+SQL_ZONAS_CON_ALERTAS = "SELECT DISTINCT z.nombre FROM zonas z JOIN alertas a ON a.zona_id = z.id"
+SQL_BORRAR_ZONA = "DELETE FROM zonas WHERE nombre = ?"
+SEPARADOR_NOMBRES = ", "
 
 
 class SqliteReferencia:
@@ -57,10 +61,23 @@ class SqliteReferencia:
             self._guardar_parametros(conexion, referencia.parametros)
             conexion.execute("DELETE FROM zonas_secundarias")
             conexion.execute("DELETE FROM base_ratio")
+            self._retirar_zonas_ausentes(conexion, referencia)
             for zona in referencia.zonas:
                 self._guardar_zona(conexion, zona)
             for zona in referencia.zonas:
                 self._guardar_secundarias(conexion, zona)
+
+    @staticmethod
+    def _retirar_zonas_ausentes(conexion: sqlite3.Connection, referencia: Referencia) -> None:
+        """Borra las zonas que ya no están; si una tiene alertas, la recarga entera se rechaza."""
+        nuevas = {zona.nombre for zona in referencia.zonas}
+        ausentes = {f["nombre"] for f in conexion.execute(SQL_NOMBRES_DE_ZONAS)} - nuevas
+        con_alertas = {f["nombre"] for f in conexion.execute(SQL_ZONAS_CON_ALERTAS)} & ausentes
+        if con_alertas:
+            raise ReferenciaInvalida(
+                f"la nueva referencia quita zonas con alertas: {SEPARADOR_NOMBRES.join(sorted(con_alertas))}"
+            )
+        conexion.executemany(SQL_BORRAR_ZONA, [(nombre,) for nombre in ausentes])
 
     def leer(self) -> Referencia:
         with consulta(self._ruta) as conexion:

@@ -6,6 +6,7 @@ from typing import Protocol
 
 from motor_alertas.dominio.tipos import (
     Alerta,
+    CambiosAlertas,
     DatosModulo1,
     Decision,
     EntradaMotor,
@@ -29,6 +30,10 @@ class NotificacionFallida(Exception):
 
 class ReferenciaInvalida(Exception):
     """Las zonas del Módulo 1 y las geográficas no se pueden unir."""
+
+
+class AlertasCambiaron(Exception):
+    """Las alertas abiertas ya no son las que se usaron para decidir; no se guardó nada."""
 
 
 class FuentePronostico(Protocol):
@@ -58,8 +63,11 @@ class RepositorioReferencia(Protocol):
 class RepositorioAlertas(Protocol):
     def abiertas(self) -> Mapping[NombreZona, Alerta]: ...
 
-    def guardar(self, revision_en: datetime, decisiones: tuple[Decision, ...]) -> None:
-        """En una sola transacción aplica las alertas e inserta los avisos pendientes."""
+    def guardar(self, cambios: CambiosAlertas) -> None:
+        """En una transacción aplica las alertas e inserta los avisos pendientes.
+
+        Lanza `AlertasCambiaron` (sin guardar nada) si las abiertas ya no son `abiertas_previas`.
+        """
         ...
 
 

@@ -165,6 +165,15 @@ class Decision:
 
 
 @dataclass(frozen=True, slots=True)
+class CambiosAlertas:
+    """Decisiones de una revisión y las alertas abiertas en las que se basaron."""
+
+    revision_en: datetime
+    decisiones: tuple[Decision, ...]
+    abiertas_previas: Mapping[NombreZona, Alerta]
+
+
+@dataclass(frozen=True, slots=True)
 class EntradaMotor:
     referencia: Referencia
     politica: Politica

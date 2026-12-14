@@ -15,6 +15,7 @@ from dobles import (
 )
 
 from motor_alertas.aplicacion.revisar_zonas import (
+    EVENTO_CONFLICTO,
     EVENTO_DECISION,
     EVENTO_SIN_DATO,
     DependenciasRevision,
@@ -108,3 +109,39 @@ def test_misma_hora_dos_veces_un_solo_aviso(referencia_real):
     assert len(primera.avisos) == 1
     assert segunda.avisos == ()
     assert len(escenario.bandeja.pendientes()) == 1
+
+
+class _FuenteQueCambiaLasAlertas(FuenteEnMemoria):
+    """Mientras se consulta el pronóstico, otro proceso cierra la alerta de Santiago."""
+
+    def __init__(self, alertas) -> None:
+        super().__init__({SANTIAGO: LLUVIA_FUERTE})
+        self._alertas = alertas
+
+    def pronosticar(self, zonas, horas):
+        self._alertas.alertas.pop(SANTIAGO, None)
+        return super().pronosticar(zonas, horas)
+
+
+def test_revisar_si_las_alertas_cambian_a_mitad_no_guarda_ni_avisa(referencia_real):
+    escenario = Escenario(referencia_real)
+    escenario.caso.ejecutar()  # abre la alerta de Santiago
+    pendientes = len(escenario.bandeja.pendientes())
+    fuente = _FuenteQueCambiaLasAlertas(escenario.alertas)
+    caso = RevisarZonas(
+        DependenciasRevision(
+            referencia=ReferenciaEnMemoria(Llamadas(), referencia_real),
+            alertas=escenario.alertas,
+            fuente=fuente,
+            motor=MotorReglasModulo1(),
+            reloj=RelojFijo(AHORA),
+            registro=escenario.registro,
+            politica=POLITICA,
+        )
+    )
+
+    resultado = caso.ejecutar()
+
+    assert resultado.avisos == () and not resultado.sin_dato
+    assert len(escenario.bandeja.pendientes()) == pendientes
+    assert escenario.registro.eventos()[-1] == EVENTO_CONFLICTO

@@ -1,5 +1,6 @@
 """Paso 0: dejar la base al día y reemplazar la referencia del Módulo 1."""
 
+from collections import Counter
 from dataclasses import dataclass
 
 from motor_alertas.dominio.tipos import (
@@ -31,6 +32,12 @@ class DependenciasPreparacion:
 
 def _nombres(nombres) -> str:
     return SEPARADOR_NOMBRES.join(sorted(nombres))
+
+
+def _verificar_sin_duplicados(geograficas: tuple[ZonaGeografica, ...]) -> None:
+    repetidas = [n for n, veces in Counter(z.nombre for z in geograficas).items() if veces > 1]
+    if repetidas:
+        raise ReferenciaInvalida(f"zonas duplicadas en el Excel: {_nombres(repetidas)}")
 
 
 def _verificar_que_casan(datos: DatosModulo1, geograficas: tuple[ZonaGeografica, ...]) -> None:
@@ -68,6 +75,7 @@ class PrepararBase:
         version_bd = self._dependencias.esquema.migrar()
         datos = self._dependencias.parametros.leer()
         geograficas = self._dependencias.zonas.leer()
+        _verificar_sin_duplicados(geograficas)
         _verificar_que_casan(datos, geograficas)
         zonas = tuple(_zona_unida(geografica, datos) for geografica in geograficas)
         self._dependencias.referencia.reemplazar(Referencia(datos.parametros, zonas))

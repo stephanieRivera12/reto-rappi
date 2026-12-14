@@ -64,7 +64,8 @@ def _cifras_vigentes(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) 
 def cifras_resumen(impacto: ImpactoDia) -> tuple[Cifra, ...]:
     fecha_resumen = _obligatoria("fecha", fecha(impacto.fecha))
     if not impacto.impactos:
-        return (fecha_resumen,)
+        # Los totales del día vacío viajan al LLM en "0": puede decir "0 alertas".
+        return (fecha_resumen, _opcional("alertas", str(len(impacto.impactos))))
     total = _obligatoria("alertas", str(len(impacto.impactos)))
     alertas = (c for i in impacto.impactos for c in _cifras_alerta_dia(i, impacto.con_ratio_real))
     return (fecha_resumen, total, *alertas, *_cifras_totales(impacto))

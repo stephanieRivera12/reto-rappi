@@ -13,6 +13,8 @@ from fabrica_avisos_agente import (
 from agente_telegram.dominio.cifras import cifras_esperadas, cifras_resumen
 from agente_telegram.dominio.datos_llm import datos_alerta, datos_resumen
 from agente_telegram.dominio.plantilla import plantilla, plantilla_resumen
+from agente_telegram.dominio.tipos import TextoMensaje
+from agente_telegram.dominio.verificacion import verificar
 from motor_alertas.dominio.tipos import Modo, NivelRiesgo, TipoAviso
 
 
@@ -208,17 +210,24 @@ def _dias():
 
 
 @pytest.mark.parametrize("nombre", list(_dias()))
-def test_cada_cifra_del_resumen_aparece_en_su_texto(nombre):
+def test_cada_cifra_obligatoria_del_resumen_aparece_en_su_texto(nombre):
     dia = _dias()[nombre]
     texto = plantilla_resumen(dia)
 
-    faltan = [c for c in cifras_resumen(dia) if not _aparece(c.texto, texto)]
+    faltan = [c for c in cifras_resumen(dia) if c.obligatoria and not _aparece(c.texto, texto)]
 
     assert faltan == []
 
 
 def test_cifras_resumen_sin_alertas_solo_pide_la_fecha():
     assert _textos(cifras_resumen(impacto_dia()), True) == {"12/03"}
+
+
+def test_resumen_sin_alertas_admite_el_cero_de_los_totales_que_recibe_el_llm():
+    """El JSON del día vacío trae los totales en "0"; el prompt pide decir cuántas alertas hubo."""
+    resultado = verificar(TextoMensaje("📊 12/03 · 0 alertas"), cifras_resumen(impacto_dia()))
+
+    assert resultado.valido
 
 
 def test_datos_alerta_intensidad_null_sin_lluvia():

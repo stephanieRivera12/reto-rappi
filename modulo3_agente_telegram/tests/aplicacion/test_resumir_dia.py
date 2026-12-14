@@ -126,7 +126,7 @@ def test_resumen_sin_alertas_envia_sin_alertas():
     e.resumir.si_toca()
     solicitud = e.redactor.solicitudes[0]
     assert e.canal.publicados == [TextoMensaje(e.valido())]
-    assert e.valido() == "12/03"
+    assert e.valido() == "12/03 0"
     assert solicitud.datos["alertas"] == []
     assert solicitud.datos["totales"]["alertas"] == "0"
 

@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from dotenv import dotenv_values
+from insumos import JSON_ANIDADO, JSON_ENTERO_GIGANTE
 
 from motor_alertas.adaptadores.configuracion import (
     ConfiguracionInvalida,
@@ -106,8 +107,6 @@ def test_el_entorno_del_proceso_gana_sobre_el_env(tmp_path, monkeypatch):
 
 ENTORNO_SIN_NIVELES = {k: v for k, v in ENTORNO_VALIDO.items() if k != "NIVELES_RIESGO"}
 TODOS_ACTIVOS_JSON = '"MEDIO": true, "ALTO": true, "CRITICO": true'
-PROFUNDIDAD_QUE_DESBORDA_LA_PILA = 500_000
-JSON_ANIDADO = "[" * PROFUNDIDAD_QUE_DESBORDA_LA_PILA + "]" * PROFUNDIDAD_QUE_DESBORDA_LA_PILA
 
 
 def test_sin_niveles_riesgo_quedan_los_cuatro_activos(raiz):
@@ -131,6 +130,7 @@ def test_niveles_riesgo_con_bajo_desactivado(raiz):
     [
         ('{"BAJO": true', "no es un JSON válido"),
         pytest.param(JSON_ANIDADO, "no es un JSON válido", id="anidado-que-desborda-la-pila"),
+        pytest.param(JSON_ENTERO_GIGANTE, "no es un JSON válido", id="entero-de-mas-de-4300-digitos"),
         ("[true]", "debe ser un objeto con los niveles BAJO, MEDIO, ALTO, CRITICO"),
         (
             '{"BAJO": true, ' + TODOS_ACTIVOS_JSON + ', "EXTREMO": true}',

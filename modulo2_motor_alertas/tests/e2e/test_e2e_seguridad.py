@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from insumos import RAIZ_REPOSITORIO
+from insumos import JSON_ANIDADO, JSON_ENTERO_GIGANTE, RAIZ_REPOSITORIO
 
 pytestmark = pytest.mark.e2e
 
@@ -28,9 +28,6 @@ NIVELES_CON_INYECCION = (
 )
 SQL_TABLA_ALERTAS = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'alertas'"
 SQL_ALERTAS = "SELECT * FROM alertas ORDER BY id"
-# Cerca de 1 MB, el máximo que cabe en el entorno de un proceso en macOS (ARG_MAX).
-PROFUNDIDAD_1_MB = 500_000
-NIVELES_DE_1_MB = "[" * PROFUNDIDAD_1_MB + "]" * PROFUNDIDAD_1_MB
 
 
 def _renombrar_en_json(datos: dict) -> None:
@@ -82,8 +79,15 @@ def test_niveles_riesgo_con_inyeccion_sql_sale_con_2_y_la_tabla_alertas_sigue(es
 
 
 # Un JSON anidado así desbordaba la pila del decodificador y salía con traza y código 1.
-def test_niveles_riesgo_de_1_mb_sale_con_2_sin_traza(escenario):
-    proceso = escenario.correr("revisar", NIVELES_RIESGO=NIVELES_DE_1_MB)
+@pytest.mark.parametrize(
+    "valor",
+    [
+        pytest.param(JSON_ANIDADO, id="anidado-que-desborda-la-pila"),
+        pytest.param(JSON_ENTERO_GIGANTE, id="entero-de-mas-de-4300-digitos"),
+    ],
+)
+def test_niveles_riesgo_inmanejable_sale_con_2_sin_traza(escenario, valor):
+    proceso = escenario.correr("revisar", NIVELES_RIESGO=valor)
     assert proceso.returncode == SALIDA_INVALIDA
     assert "NIVELES_RIESGO" in proceso.stderr
     assert "Traceback" not in proceso.stderr

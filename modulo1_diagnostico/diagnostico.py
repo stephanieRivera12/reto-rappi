@@ -455,12 +455,6 @@ def etapa0():
     registrar("E0.horas_sin_repartidores", int((raw.CONNECTED_RT == 0).sum()))
     registrar("E0.lluvia_igual_en_zonas", True)   # verificar_calidad se detuvo si no era cierto
 
-    conclusion("E0.calidad", (
-        "**Calidad: se confirma que el Excel es utilizable.** Tiene {E0.filas:,} zona-horas: las {E0.zonas} zonas con todas sus horas "
-        "en cada uno de los {E0.dias} días, sin huecos, duplicados, nulos ni negativos. Los nombres de zona coinciden en las tres "
-        "hojas y la lluvia es idéntica en todas las zonas. Hubo {E0.horas_sin_repartidores} zona-horas sin repartidores, así que "
-        "la regla de las horas sin actividad no tuvo efecto."))
-
     # Zona-horas y días por tramo de lluvia (1.3, 1.6)
     por_tramo = d.groupby("tramo", observed=True).agg(zona_horas=("ts", "size"), dias=("DATE", "nunique"))
     for tramo, fila in por_tramo.iterrows():
@@ -2145,7 +2139,7 @@ TAM_MINISERIE = (140, 44)                  # ancho y alto (unidades del viewBox)
 MARGEN_MINISERIE = 4                       # margen vertical de la línea dentro de la mini-serie
 PORCENTAJE = 100
 # Tarjeta por hallazgo: sección (ancla, prefijo de sus figuras y de sus conclusiones) → (conclusión principal, clave del veredicto)
-SECCIONES_REPORTE = {"e0": ("E0.calidad", None), "p1": ("P1.horas", "P1.veredicto"), "ha": ("HA.hipotesis", "HA.veredicto"),
+SECCIONES_REPORTE = {"e0": ("E0.niveles", None), "p1": ("P1.horas", "P1.veredicto"), "ha": ("HA.hipotesis", "HA.veredicto"),
                      "p2": ("P2.hipotesis", "P2.veredicto"), "p3": ("P3.hipotesis", "P3.veredicto_desigual"),
                      "p4": ("P4.hipotesis", "P4.veredicto"), "p5": ("P5.hipotesis", "P5.veredicto")}
 VEREDICTOS_REPORTE = (("se confirma", "ok", "Se confirma"), ("se descarta", "no", "Se descarta"))

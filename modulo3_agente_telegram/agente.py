@@ -9,6 +9,7 @@ import argparse
 import sqlite3
 import sys
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
@@ -91,35 +92,48 @@ def _armar_parser() -> argparse.ArgumentParser:
     return parser
 
 
+@dataclass(frozen=True, slots=True)
 class _Fabrica:
-    """Adapta `construir_agente` a la firma que esperan los flujos del Módulo 2 y guarda el agente."""
+    """Las dos configuraciones y cómo armar el agente con ellas."""
 
-    def __init__(self, config_agente: ConfiguracionAgente, construir: ConstruirAgente) -> None:
-        self._config_agente = config_agente
-        self._construir = construir
-        self.agente: Agente | None = None
+    config: Configuracion
+    config_agente: ConfiguracionAgente
+    construir: ConstruirAgente
 
-    def __call__(self, config: Configuracion, reloj: Reloj | None = None) -> Servicio:
-        self.agente = self._construir(config, self._config_agente, reloj)
-        return self.agente.servicio
+    def __call__(self, config: Configuracion, reloj: Reloj | None = None) -> Agente:
+        return self.construir(config, self.config_agente, reloj)
+
+    def servicio(self, config: Configuracion, reloj: Reloj | None = None) -> Servicio:
+        """La firma que esperan los flujos del Módulo 2 (`alertas.servir/revisar/repetir`)."""
+        return self(config, reloj).servicio
 
 
 def fechas_del_rango(desde: datetime, hasta: datetime) -> Iterator[date]:
     return (date.fromordinal(dia) for dia in range(desde.toordinal(), hasta.toordinal() + 1))
 
 
-def repetir(config: Configuracion, argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
-    """Lo del Módulo 2 y, al final, el resumen de cada fecha del rango (spec §5)."""
-    codigo = alertas.repetir(config, argumentos.desde, argumentos.hasta, fabrica)
+def repetir(argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
+    """Lo del Módulo 2 y, al final, el resumen de cada fecha del rango (spec §5).
+
+    `alertas.repetir` arma el agente con la configuración de repetición; se guarda para el resumen.
+    """
+    construidos: list[Agente] = []
+
+    def construir(config: Configuracion, reloj: Reloj | None = None) -> Servicio:
+        construidos.append(fabrica(config, reloj))
+        return construidos[-1].servicio
+
+    codigo = alertas.repetir(fabrica.config, argumentos.desde, argumentos.hasta, construir)
+    resumir = construidos[-1].resumir
     for fecha in fechas_del_rango(argumentos.desde, argumentos.hasta):
-        fabrica.agente.resumir.enviar(fecha)
+        resumir.enviar(fecha)
     return codigo
 
 
-def resumen(config: Configuracion, fecha: date, fabrica: _Fabrica) -> int:
-    servicio = fabrica(config)
-    alertas.informar_preparacion(servicio.arrancar())
-    fabrica.agente.resumir.enviar(fecha)
+def resumen(fecha: date, fabrica: _Fabrica) -> int:
+    agente = fabrica(fabrica.config)
+    alertas.informar_preparacion(agente.servicio.arrancar())
+    agente.resumir.enviar(fecha)
     return SALIDA_OK
 
 
@@ -143,28 +157,25 @@ def _probar_redactor(agente: Agente) -> bool:
     return True
 
 
-def probar(config: Configuracion, config_agente: ConfiguracionAgente, fabrica: _Fabrica) -> int:
+def probar(fabrica: _Fabrica) -> int:
     """Prueba los dos servicios aunque el primero falle; no toca la base."""
-    fabrica(config)
+    agente = fabrica(fabrica.config)
     resultados = (
-        _probar_canal(fabrica.agente, NOMBRE_CANAL[config_agente.canal]),
-        _probar_redactor(fabrica.agente),
+        _probar_canal(agente, NOMBRE_CANAL[fabrica.config_agente.canal]),
+        _probar_redactor(agente),
     )
     return SALIDA_OK if all(resultados) else SALIDA_FALLO
 
 
-def _ejecutar(
-    argumentos: argparse.Namespace, config: Configuracion, config_agente: ConfiguracionAgente,
-    construir: ConstruirAgente,
-) -> int:
+def _ejecutar(argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
+    config = fabrica.config
     configurar_logging_agente(config)
-    fabrica = _Fabrica(config_agente, construir)
     comandos = {
-        COMANDO_SERVIR: lambda: alertas.servir(config, argumentos.ciclos, fabrica),
-        COMANDO_REVISAR: lambda: alertas.revisar(config, fabrica),
-        COMANDO_REPETIR: lambda: repetir(config, argumentos, fabrica),
-        COMANDO_RESUMEN: lambda: resumen(config, argumentos.fecha, fabrica),
-        COMANDO_PROBAR: lambda: probar(config, config_agente, fabrica),
+        COMANDO_SERVIR: lambda: alertas.servir(config, argumentos.ciclos, fabrica.servicio),
+        COMANDO_REVISAR: lambda: alertas.revisar(config, fabrica.servicio),
+        COMANDO_REPETIR: lambda: repetir(argumentos, fabrica),
+        COMANDO_RESUMEN: lambda: resumen(argumentos.fecha, fabrica),
+        COMANDO_PROBAR: lambda: probar(fabrica),
     }
     return comandos[argumentos.comando]()
 
@@ -183,8 +194,8 @@ def main(argumentos: Sequence[str] | None = None, construir: ConstruirAgente = c
         alertas.verificar_rango(leidos)
         entorno = _entorno()
         config = cargar_configuracion(entorno, RAIZ_REPOSITORIO)
-        config_agente = cargar_configuracion_agente(entorno)
-        return _ejecutar(leidos, config, config_agente, construir)
+        fabrica = _Fabrica(config, cargar_configuracion_agente(entorno), construir)
+        return _ejecutar(leidos, fabrica)
     except (ConfiguracionInvalida, ReferenciaInvalida) as error:
         print(alertas.en_una_linea(error), file=sys.stderr)
         return SALIDA_INVALIDA

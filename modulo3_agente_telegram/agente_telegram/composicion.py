@@ -77,12 +77,14 @@ class _PrepararConAgente:
 
 
 @dataclass(frozen=True, slots=True)
-class _Bordes:
-    """Efectos compartidos por los adaptadores del agente."""
+class _Compartidos:
+    """Lo que usan varios adaptadores del agente: efectos (registro, reloj, reintentos) y fuentes."""
 
     bitacora: BitacoraAgente
     reloj: Reloj
     entorno_reintentos: EntornoReintentos
+    referencia: SqliteReferencia
+    historico: HistoricoExcel
 
 
 def construir_redactor(config_agente: ConfiguracionAgente, entorno: EntornoReintentos) -> RedactorMensaje:
@@ -110,37 +112,41 @@ def construir_canal(config_agente: ConfiguracionAgente, entorno: EntornoReintent
     return CanalTelegram(ajustes, reintentos)
 
 
-def _fuente_reales(
-    config: Configuracion, historico: HistoricoExcel, referencia: SqliteReferencia, bordes: _Bordes
-) -> FuenteImpactoReal:
+def _fuente_reales(config: Configuracion, compartidos: _Compartidos) -> FuenteImpactoReal:
     """Repetición: lo que pasó según `RAW_DATA`; vivo: la lluvia observada en Open-Meteo (spec §6.9)."""
     if config.modo is Modo.REPETICION:
-        return ImpactoExcel(historico, config.zona_horaria)
+        return ImpactoExcel(compartidos.historico, config.zona_horaria)
     ajustes = AjustesOpenMeteo(
         config.open_meteo_url, config.zona_horaria, config.tiempo_espera_s, config.reintentos
     )
     return ImpactoOpenMeteo(
-        ajustes, lambda: referencia.leer().zonas, RegistroEventos(bordes.bitacora, bordes.reloj)
+        ajustes,
+        lambda: compartidos.referencia.leer().zonas,
+        RegistroEventos(compartidos.bitacora, compartidos.reloj),
     )
 
 
-def _bordes(config: Configuracion, reloj: Reloj) -> _Bordes:
+def _compartidos(config: Configuracion, reloj: Reloj) -> _Compartidos:
     bitacora = BitacoraJsonl(config.ruta_log_activa)
-    return _Bordes(bitacora, reloj, EntornoReintentos(PausaSistema(), bitacora, reloj))
+    return _Compartidos(
+        bitacora=bitacora,
+        reloj=reloj,
+        entorno_reintentos=EntornoReintentos(PausaSistema(), bitacora, reloj),
+        referencia=SqliteReferencia(config.ruta_bd_activa),
+        historico=HistoricoExcel(config.ruta_excel),
+    )
 
 
 def construir_agente(
     config: Configuracion, config_agente: ConfiguracionAgente, reloj: Reloj | None = None
 ) -> Agente:
     """Arma el agente sobre la base y el registro activos del Módulo 2; `reloj` solo para sustituirlo."""
-    bordes = _bordes(config, reloj or reloj_por_defecto(config))
+    compartidos = _compartidos(config, reloj or reloj_por_defecto(config))
     ruta_bd = config.ruta_bd_activa
-    referencia = SqliteReferencia(ruta_bd)
     memoria = SqliteMemoriaEnvios(ruta_bd)
-    similares = SqliteSimilares(ruta_bd, referencia)
-    historico = HistoricoExcel(config.ruta_excel)
-    redactor = construir_redactor(config_agente, bordes.entorno_reintentos)
-    canal = construir_canal(config_agente, bordes.entorno_reintentos)
+    similares = SqliteSimilares(ruta_bd, compartidos.referencia)
+    redactor = construir_redactor(config_agente, compartidos.entorno_reintentos)
+    canal = construir_canal(config_agente, compartidos.entorno_reintentos)
     notificador = NotificadorAgente(
         DependenciasAgente(
             redactor=redactor,
@@ -148,8 +154,8 @@ def construir_agente(
             alucinaciones=SqliteAlucinaciones(ruta_bd),
             memoria=memoria,
             similares=similares,
-            bitacora=bordes.bitacora,
-            reloj=bordes.reloj,
+            bitacora=compartidos.bitacora,
+            reloj=compartidos.reloj,
             ventana=config_agente.ventana_memoria,
         )
     )
@@ -157,18 +163,18 @@ def construir_agente(
         DependenciasResumen(
             notificador=notificador,
             alertas=SqliteAlertasDelDia(ruta_bd),
-            reales=_fuente_reales(config, historico, referencia, bordes),
-            referencia=referencia,
+            reales=_fuente_reales(config, compartidos),
+            referencia=compartidos.referencia,
             memoria=memoria,
             canal=canal,
-            bitacora=bordes.bitacora,
-            reloj=bordes.reloj,
+            bitacora=compartidos.bitacora,
+            reloj=compartidos.reloj,
             modo=config.modo,
             hora_resumen=config_agente.hora_resumen,
         )
     )
-    preparar = PrepararAgente(historico, referencia, similares)
-    motor = construir_servicio(config, bordes.reloj, notificador)
+    preparar = PrepararAgente(compartidos.historico, compartidos.referencia, similares)
+    motor = construir_servicio(config, compartidos.reloj, notificador)
     servicio = dataclasses.replace(
         motor,
         preparar=_PrepararConAgente(motor.preparar, preparar),

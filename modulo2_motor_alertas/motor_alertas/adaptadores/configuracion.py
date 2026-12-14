@@ -1,5 +1,6 @@
 """Adaptador de configuración: lee el .env y entrega una `Configuracion` validada."""
 
+import json
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -10,7 +11,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import dotenv_values
 
-from motor_alertas.dominio.tipos import Modo, Percentil
+from motor_alertas.dominio.tipos import (
+    RIESGOS_TODOS_ACTIVOS,
+    Modo,
+    NivelRiesgo,
+    Percentil,
+    Riesgo,
+)
 
 # Nombres de variables del .env
 VAR_RUTA_BD = "RUTA_BD"
@@ -32,7 +39,7 @@ VAR_PERCENTIL = "PERCENTIL_COBERTURA"
 VAR_HORIZONTE = "HORIZONTE_H"
 VAR_PASO = "PASO_SUBIDA_MXN"
 VAR_MINUTOS = "MINUTOS_PARA_ACTUAR"
-
+VAR_NIVELES_RIESGO = "NIVELES_RIESGO"  # opcional; sin ella los cuatro niveles quedan activos
 
 
 @dataclass(frozen=True)
@@ -92,6 +99,7 @@ class Configuracion:
     horizonte_h: int
     paso_subida_mxn: float
     minutos_para_actuar: int
+    riesgos: tuple[Riesgo, ...]
 
     @property
     def ruta_bd_activa(self) -> Path:
@@ -189,6 +197,32 @@ def _nivel_log_valido(variable: str) -> Callable[[str], str]:
     return validar
 
 
+def _riesgos_validos(variable: str) -> Callable[[str], tuple[Riesgo, ...]]:
+    nombres = tuple(nivel.name for nivel in NivelRiesgo)
+
+    def validar(texto: str) -> tuple[Riesgo, ...]:
+        try:
+            activos = json.loads(texto)
+        except json.JSONDecodeError:
+            raise _invalida(variable, "no es un JSON válido") from None
+        if not isinstance(activos, dict):
+            raise _invalida(
+                variable, f"debe ser un objeto con los niveles {', '.join(nombres)}"
+            )
+        desconocidos = [nombre for nombre in activos if nombre not in nombres]
+        if desconocidos:
+            raise _invalida(variable, f"nivel desconocido '{desconocidos[0]}'")
+        faltantes = [nombre for nombre in nombres if nombre not in activos]
+        if faltantes:
+            raise _invalida(variable, f"faltan los niveles {', '.join(faltantes)}")
+        no_booleanos = [nombre for nombre in nombres if not isinstance(activos[nombre], bool)]
+        if no_booleanos:
+            raise _invalida(variable, f"el valor de {no_booleanos[0]} debe ser true o false")
+        return tuple(Riesgo(nivel, activos[nivel.name]) for nivel in NivelRiesgo)
+
+    return validar
+
+
 def _fecha_repeticion(texto: str, zona: ZoneInfo) -> datetime:
     try:
         fecha = datetime.strptime(texto, FORMATO_FECHA_REPETICION)
@@ -206,6 +240,12 @@ def _texto(entorno: Mapping[str, str], variable: str) -> str:
     if valor is None:
         raise _invalida(variable, "falta la variable")
     return valor.strip()
+
+
+def _riesgos(entorno: Mapping[str, str]) -> tuple[Riesgo, ...]:
+    if VAR_NIVELES_RIESGO not in entorno:
+        return RIESGOS_TODOS_ACTIVOS
+    return _riesgos_validos(VAR_NIVELES_RIESGO)(_texto(entorno, VAR_NIVELES_RIESGO))
 
 
 def _validadores_de_rutas(raiz: Path) -> dict[str, Validador]:
@@ -260,6 +300,7 @@ def cargar_configuracion(entorno: Mapping[str, str], raiz: Path) -> Configuracio
         horizonte_h=v[VAR_HORIZONTE],
         paso_subida_mxn=v[VAR_PASO],
         minutos_para_actuar=v[VAR_MINUTOS],
+        riesgos=_riesgos(entorno),
     )
 
 

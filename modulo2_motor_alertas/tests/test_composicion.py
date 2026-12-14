@@ -19,13 +19,14 @@ from motor_alertas.adaptadores.respaldo import ConRespaldo
 from motor_alertas.composicion import (
     NOMBRE_NOTIFICADOR,
     Servicio,
+    _politica,
     configurar_logging,
     construir_fuente,
     construir_servicio,
     exigir_modo_vivo,
     reiniciar_bd_repeticion,
 )
-from motor_alertas.dominio.tipos import ResultadoDespacho, ResultadoRevision
+from motor_alertas.dominio.tipos import NivelRiesgo, ResultadoDespacho, ResultadoRevision
 
 FECHA_REPETICION = "2024-03-12T19"
 FRECUENCIA_DE_PRUEBA = 15
@@ -279,3 +280,12 @@ def test_reiniciar_rechaza_extension_que_no_es_de_base(raiz_con_insumos):
     config = _repeticion_en(raiz_con_insumos, RUTA_BD_REPETICION="modulo2_motor_alertas/alertas.py")
     with pytest.raises(ConfiguracionInvalida, match="RUTA_BD_REPETICION"):
         reiniciar_bd_repeticion(config)
+
+
+def test_la_politica_lleva_los_riesgos_de_la_configuracion(raiz_con_insumos):
+    config = _config(
+        raiz_con_insumos,
+        NIVELES_RIESGO='{"BAJO": false, "MEDIO": true, "ALTO": true, "CRITICO": true}',
+    )
+    assert _politica(config).riesgos == config.riesgos
+    assert not _politica(config).esta_activo(NivelRiesgo.BAJO)

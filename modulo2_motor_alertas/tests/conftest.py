@@ -1,6 +1,7 @@
 """Configuración compartida de las pruebas del Módulo 2."""
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,14 @@ from motor_alertas.dominio.tipos import (
     Referencia,
     ZonaReferencia,
 )
+from servidor_clima import ServidorClima, servidor_clima_local
+
+
+@pytest.fixture
+def servidor_clima() -> Iterator[ServidorClima]:
+    """Servidor HTTP local que hace de Open-Meteo (adaptadores y E2E)."""
+    with servidor_clima_local() as servidor:
+        yield servidor
 
 
 @pytest.fixture

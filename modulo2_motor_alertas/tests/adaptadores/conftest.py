@@ -1,6 +1,5 @@
 """Fixtures de las pruebas de adaptadores: servidor de clima local y zonas reales."""
 
-from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
@@ -8,15 +7,8 @@ import pytest
 
 from motor_alertas.adaptadores.excel_zonas import ExcelZonas
 from motor_alertas.dominio.tipos import Referencia, ZonaReferencia
-from servidor_clima import ServidorClima, servidor_clima_local
 
 RUTA_EXCEL = Path(__file__).resolve().parents[3] / "rappi_delivery_case_data.xlsx"
-
-
-@pytest.fixture
-def servidor_clima() -> Iterator[ServidorClima]:
-    with servidor_clima_local() as servidor:
-        yield servidor
 
 
 @pytest.fixture(scope="session")

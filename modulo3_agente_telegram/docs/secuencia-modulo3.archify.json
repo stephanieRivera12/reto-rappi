@@ -1,0 +1,396 @@
+{
+ "schema_version": 1,
+ "diagram_type": "sequence",
+ "meta": {
+  "title": "Módulo 3 · secuencia de NotificadorAgente: memoria, redacción, verificación y publicación",
+  "output": ".archify/sequence-modulo3-agente-20261214-153721/modulo3-secuencia.html",
+  "quality_profile": "showcase",
+  "locale": "es"
+ },
+ "participants": [
+  {
+   "id": "servicio",
+   "type": "backend",
+   "label": "Módulo 2",
+   "sublabel": "Despachar"
+  },
+  {
+   "id": "agente",
+   "type": "backend",
+   "label": "Agente M3",
+   "sublabel": "Notificador",
+   "emphasis": true,
+   "explanation": "NotificadorAgente: implementa el puerto Notificador del Módulo 2."
+  },
+  {
+   "id": "dominio",
+   "type": "backend",
+   "label": "Dominio M3",
+   "sublabel": "puro"
+  },
+  {
+   "id": "sqlite",
+   "type": "database",
+   "label": "SQLite",
+   "sublabel": "misma base"
+  },
+  {
+   "id": "gemini",
+   "type": "backend",
+   "label": "Redactor",
+   "sublabel": "LangChain",
+   "explanation": "RedactorLangChain: cadena LCEL ChatPromptTemplate | ChatGoogleGenerativeAI, envuelta en ConReintentos (backoff exponencial)."
+  },
+  {
+   "id": "gemini_api",
+   "type": "external",
+   "label": "Gemini API",
+   "sublabel": "Flash gratis"
+  },
+  {
+   "id": "telegram",
+   "type": "frontend",
+   "label": "Canal",
+   "sublabel": "CanalTelegram",
+   "explanation": "CanalTelegram: adaptador del puerto CanalMensajeria, envuelto en ConReintentos (backoff exponencial; en 429 espera al menos retry_after)."
+  },
+  {
+   "id": "tg_api",
+   "type": "external",
+   "label": "Telegram API",
+   "sublabel": "sendMessage"
+  },
+  {
+   "id": "registro",
+   "type": "database",
+   "label": "Bitácora",
+   "sublabel": "BitacoraJsonl",
+   "explanation": "Puerto BitacoraAgente; escribe en el mismo JSONL del Módulo 2. Nunca la URL, el token ni la clave."
+  }
+ ],
+ "messages": [
+  {
+   "id": "m00",
+   "from": "servicio",
+   "to": "agente",
+   "y": 210,
+   "label": "enviar(grupo)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "m01",
+   "from": "agente",
+   "to": "sqlite",
+   "y": 242,
+   "label": "envíos recientes por zona"
+  },
+  {
+   "id": "m02",
+   "from": "sqlite",
+   "to": "agente",
+   "y": 274,
+   "label": "últimos envíos",
+   "variant": "return"
+  },
+  {
+   "id": "m03",
+   "from": "agente",
+   "to": "dominio",
+   "y": 306,
+   "label": "filtrar_por_memoria",
+   "note": "repetido en la ventana → silenciado"
+  },
+  {
+   "id": "m04",
+   "from": "dominio",
+   "to": "agente",
+   "y": 372,
+   "label": "grupo filtrado",
+   "variant": "return"
+  },
+  {
+   "id": "m05",
+   "from": "agente",
+   "to": "sqlite",
+   "y": 404,
+   "label": "eventos similares"
+  },
+  {
+   "id": "m06",
+   "from": "sqlite",
+   "to": "agente",
+   "y": 436,
+   "label": "horas parecidas · saturadas",
+   "variant": "return"
+  },
+  {
+   "id": "m07",
+   "from": "agente",
+   "to": "dominio",
+   "y": 468,
+   "label": "cifras_esperadas"
+  },
+  {
+   "id": "m08",
+   "from": "dominio",
+   "to": "agente",
+   "y": 500,
+   "label": "cifras permitidas",
+   "variant": "return"
+  },
+  {
+   "id": "m09",
+   "from": "agente",
+   "to": "gemini",
+   "y": 576,
+   "label": "redactar(solicitud)",
+   "variant": "emphasis",
+   "note": "tipo → prompt reglas + alerta/resumen; JSON §6.12"
+  },
+  {
+   "id": "m10",
+   "from": "gemini",
+   "to": "gemini_api",
+   "y": 642,
+   "label": "invoke → generateContent",
+   "variant": "security",
+   "note": "429/5xx/red → reintento con backoff"
+  },
+  {
+   "id": "m11",
+   "from": "gemini_api",
+   "to": "gemini",
+   "y": 708,
+   "label": "texto",
+   "variant": "return"
+  },
+  {
+   "id": "m12",
+   "from": "gemini",
+   "to": "agente",
+   "y": 740,
+   "label": "Redaccion (texto · tokens)",
+   "variant": "return"
+  },
+  {
+   "id": "m13",
+   "from": "agente",
+   "to": "dominio",
+   "y": 772,
+   "label": "verificar(texto, cifras)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "m14",
+   "from": "dominio",
+   "to": "agente",
+   "y": 804,
+   "label": "válido",
+   "variant": "return"
+  },
+  {
+   "id": "m15",
+   "from": "agente",
+   "to": "telegram",
+   "y": 880,
+   "label": "publicar(texto)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "m16",
+   "from": "telegram",
+   "to": "tg_api",
+   "y": 912,
+   "label": "POST sendMessage",
+   "variant": "security",
+   "note": "429/5xx/red → backoff (≥ retry_after)"
+  },
+  {
+   "id": "m17",
+   "from": "tg_api",
+   "to": "telegram",
+   "y": 978,
+   "label": "message_id",
+   "variant": "return"
+  },
+  {
+   "id": "m18",
+   "from": "telegram",
+   "to": "agente",
+   "y": 1010,
+   "label": "IdMensajeCanal",
+   "variant": "return"
+  },
+  {
+   "id": "m19",
+   "from": "agente",
+   "to": "sqlite",
+   "y": 1042,
+   "label": "anotar envío (memoria)"
+  },
+  {
+   "id": "m20",
+   "from": "agente",
+   "to": "registro",
+   "y": 1074,
+   "label": "enviado · origen · tokens"
+  },
+  {
+   "id": "m21",
+   "from": "agente",
+   "to": "servicio",
+   "y": 1106,
+   "label": "ok → marca enviado",
+   "variant": "return"
+  },
+  {
+   "from": "dominio",
+   "to": "agente",
+   "label": "inválido: faltantes · inventadas",
+   "y": 1182,
+   "variant": "return",
+   "id": "m22"
+  },
+  {
+   "from": "agente",
+   "to": "sqlite",
+   "label": "guardar alucinación (intento 1)",
+   "y": 1214,
+   "variant": "emphasis",
+   "id": "m23"
+  },
+  {
+   "from": "agente",
+   "to": "gemini",
+   "label": "redactar(solicitud corregida)",
+   "y": 1246,
+   "variant": "emphasis",
+   "note": "incluye qué cifras corregir",
+   "id": "m24"
+  },
+  {
+   "from": "gemini",
+   "to": "agente",
+   "label": "Redaccion (texto · tokens)",
+   "y": 1312,
+   "variant": "return",
+   "id": "m25"
+  },
+  {
+   "from": "agente",
+   "to": "dominio",
+   "label": "verificar otra vez",
+   "y": 1344,
+   "id": "m26"
+  },
+  {
+   "from": "dominio",
+   "to": "agente",
+   "label": "válido → LLM_CORREGIDO",
+   "y": 1376,
+   "variant": "return",
+   "note": "si no: intento 2 + plantilla(grupo)",
+   "id": "m27"
+  },
+  {
+   "id": "m28",
+   "from": "gemini",
+   "to": "agente",
+   "y": 1486,
+   "label": "RedaccionFallida (429 · red)",
+   "variant": "return"
+  },
+  {
+   "id": "m29",
+   "from": "agente",
+   "to": "registro",
+   "y": 1518,
+   "label": "evento fallo_llm"
+  },
+  {
+   "id": "m30",
+   "from": "agente",
+   "to": "dominio",
+   "y": 1550,
+   "label": "plantilla(grupo)"
+  },
+  {
+   "id": "m31",
+   "from": "dominio",
+   "to": "agente",
+   "y": 1582,
+   "label": "texto plantilla",
+   "variant": "return",
+   "note": "sigue en publicar(texto)"
+  },
+  {
+   "id": "m32",
+   "from": "telegram",
+   "to": "agente",
+   "y": 1692,
+   "label": "PublicacionFallida",
+   "variant": "return"
+  },
+  {
+   "id": "m33",
+   "from": "agente",
+   "to": "servicio",
+   "y": 1724,
+   "label": "NotificacionFallida",
+   "variant": "return",
+   "note": "queda pendiente en la bandeja; reintenta el siguiente ciclo"
+  }
+ ],
+ "segments": [
+  {
+   "from": 192,
+   "to": 514,
+   "label": "1-3 · Memoria y contexto histórico"
+  },
+  {
+   "from": 558,
+   "to": 818,
+   "label": "4-5 · Redactar con Gemini y verificar"
+  },
+  {
+   "from": 862,
+   "to": 1120,
+   "label": "6-7 · Publicar en Telegram y anotar"
+  },
+  {
+   "from": 1164,
+   "to": 1428,
+   "label": "Si el LLM alucina (1 reintento)"
+  },
+  {
+   "from": 1468,
+   "to": 1634,
+   "label": "Si Gemini falla tras los reintentos"
+  },
+  {
+   "from": 1674,
+   "to": 1776,
+   "label": "Si Telegram falla tras los reintentos"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "rose",
+   "title": "Antialucinación",
+   "items": [
+    "Cada cifra esperada debe aparecer tal cual",
+    "Ningún número fuera de las cifras permitidas",
+    "Alucina: fila en alucinaciones y 1 reintento; si repite, plantilla"
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Lo que ya da el Módulo 2",
+   "items": [
+    "Avisos guardados en la bandeja (outbox)",
+    "Reservas: un aviso no se envía dos veces",
+    "Si el Notificador falla, el grupo queda pendiente"
+   ]
+  }
+ ]
+}

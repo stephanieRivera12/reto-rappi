@@ -1,0 +1,390 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Módulo 3 · agente AI: puertos y adaptadores separados para LLM y Telegram",
+  "output": ".archify/architecture-modulo3-agente-20261214-153721/modulo3-arquitectura.html",
+  "quality_profile": "showcase",
+  "locale": "es"
+ },
+ "layout": {
+  "mode": "grid",
+  "cols": 4,
+  "gapX": 90,
+  "gapY": 70
+ },
+ "components": [
+  {
+   "id": "operador",
+   "type": "external",
+   "label": "Operador",
+   "sublabel": "corre agente.py",
+   "explanation": "Levanta servir, o corre revisar, repetir (demo garantizada con lluvia de marzo), resumen o probar.",
+   "row": 0,
+   "col": 0
+  },
+  {
+   "id": "cli",
+   "type": "frontend",
+   "label": "agente.py",
+   "sublabel": "composición · .env M2+M3",
+   "emphasis": true,
+   "explanation": "Único lugar que sabe qué adaptador va con cada puerto. Valida las variables nuevas (código 2 si falta una), le pasa NotificadorAgente al servicio del Módulo 2 y ResumirDia.si_toca como gancho al_terminar_ciclo. Tras el paso 0 corre PrepararAgente.",
+   "row": 0,
+   "col": 1
+  },
+  {
+   "id": "servicio",
+   "type": "backend",
+   "label": "Servicio Módulo 2",
+   "sublabel": "Revisar · Despachar · gancho",
+   "tag": "librería M2",
+   "explanation": "Sin cambios en reglas. Decide, guarda avisos en la bandeja (outbox) y llama al puerto Notificador. Gana dos puntos de extensión: recibe el notificador y el gancho al_terminar_ciclo.",
+   "row": 1,
+   "col": 1
+  },
+  {
+   "id": "notificador",
+   "type": "backend",
+   "label": "NotificadorAgente",
+   "sublabel": "implementa Notificador",
+   "tag": "aplicación M3",
+   "emphasis": true,
+   "explanation": "memoria → contexto histórico → redactar → verificar (si alucina, 1 reintento con la corrección) → publicar → anotar. Si el LLM falla o vuelve a alucinar, publica la plantilla.",
+   "row": 2,
+   "col": 1
+  },
+  {
+   "id": "resumir",
+   "type": "backend",
+   "label": "ResumirDia",
+   "sublabel": "bonus · si_toca / repetir",
+   "tag": "aplicación M3",
+   "explanation": "Proyectado vs real del día. En servir se llama al terminar cada ciclo y envía una vez pasada HORA_RESUMEN; en repetir, al final, una vez por fecha. Usa el mismo flujo redactar → verificar → publicar.",
+   "row": 2,
+   "col": 2
+  },
+  {
+   "id": "dominio",
+   "type": "backend",
+   "label": "Dominio M3 (puro)",
+   "sublabel": "verificar · plantilla · memoria",
+   "tag": "sin I/O",
+   "explanation": "cifras_esperadas, verificar (faltantes e inventadas), plantilla de 10 segundos, filtrar_por_memoria, impacto_del_dia.",
+   "row": 1,
+   "col": 0
+  },
+  {
+   "id": "gemini",
+   "type": "backend",
+   "label": "RedactorLangChain",
+   "sublabel": "LCEL · ChatGoogleGenAI",
+   "explanation": "Único lugar con LangChain. Una cadena por tipo: ChatPromptTemplate (prompts/reglas.md + alerta.md o resumen.md, y el JSON como mensaje humano) | ChatGoogleGenerativeAI. max_retries=1: el backoff lo hace ConReintentos. Tokens desde usage_metadata.",
+   "row": 3,
+   "col": 0
+  },
+  {
+   "id": "gemini_api",
+   "type": "external",
+   "label": "Gemini API",
+   "sublabel": "Flash · plan gratuito",
+   "row": 4,
+   "col": 0
+  },
+  {
+   "id": "telegram",
+   "type": "frontend",
+   "label": "CanalTelegram",
+   "sublabel": "CanalMensajeria",
+   "explanation": "POST sendMessage, texto plano sin parse_mode. Respeta retry_after una vez. Ningún error ni log incluye la URL con el token. Reintenta 429, 5xx, tiempo y red con backoff exponencial; en 429 espera al menos retry_after.",
+   "row": 3,
+   "col": 2
+  },
+  {
+   "id": "consola",
+   "type": "frontend",
+   "label": "CanalConsola",
+   "sublabel": "CANAL=consola",
+   "row": 3,
+   "col": 3
+  },
+  {
+   "id": "telegram_api",
+   "type": "external",
+   "label": "Telegram Bot API",
+   "sublabel": "chat del Ops Manager",
+   "row": 4,
+   "col": 2
+  },
+  {
+   "id": "sqlite",
+   "type": "database",
+   "label": "SQLite",
+   "sublabel": "outbox + 3 tablas M3",
+   "explanation": "Migración 004: alucinaciones, envios_canal (memoria y resumen enviado) y eventos_similares (precalculada en el paso 0 desde RAW_DATA).",
+   "row": 1,
+   "col": 2
+  },
+  {
+   "id": "impacto",
+   "type": "backend",
+   "label": "ImpactoReal",
+   "sublabel": "RAW_DATA · Open-Meteo pasado",
+   "explanation": "Repetición: lluvia y ratio reales del Excel. Vivo: lluvia observada (past_days); no hay pedidos reales en vivo.",
+   "row": 2,
+   "col": 3
+  },
+  {
+   "id": "registro",
+   "type": "database",
+   "label": "BitacoraJsonl",
+   "sublabel": "JSONL del M2",
+   "explanation": "Puerto BitacoraAgente. Eventos: enviado, silenciado, fallo_llm, alucinacion, reintento, resumen_enviado (con tokens para el costo).",
+   "row": 2,
+   "col": 0
+  },
+  {
+   "id": "reintentos",
+   "type": "backend",
+   "label": "ConReintentos",
+   "sublabel": "backoff exponencial",
+   "explanation": "Compartido por Gemini y Telegram. Espera min(BACKOFF_MAX_S, BACKOFF_BASE_S × 2^n); en 429 de Telegram al menos retry_after. Solo 429, 5xx, tiempo y red. Usa el puerto Pausa del Módulo 2.",
+   "row": 3,
+   "col": 1
+  },
+  {
+   "id": "preparar",
+   "type": "backend",
+   "label": "PrepararAgente",
+   "sublabel": "eventos similares · paso 0",
+   "tag": "aplicación M3",
+   "explanation": "Después del paso 0 del Módulo 2: lee RAW_DATA, calcula horas parecidas y saturadas por zona × pico × banda de lluvia (OMM) y las guarda en eventos_similares.",
+   "row": 0,
+   "col": 2
+  },
+  {
+   "id": "historico",
+   "type": "backend",
+   "label": "HistoricoExcel",
+   "sublabel": "lee RAW_DATA",
+   "row": 0,
+   "col": 3
+  },
+  {
+   "id": "excel",
+   "type": "external",
+   "label": "Excel del caso",
+   "sublabel": "RAW_DATA",
+   "row": 1,
+   "col": 3
+  },
+  {
+   "id": "prompts",
+   "type": "database",
+   "label": "prompts/*.md",
+   "sublabel": "reglas · alerta · resumen",
+   "row": 4,
+   "col": 1,
+   "explanation": "Texto fijo y versionado. El sistema de cada ChatPromptTemplate es reglas.md + alerta.md o resumen.md; el mensaje humano es el JSON de §6.12. Sin llaves { } para que LangChain no las tome como variables."
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Puerto LLM · LangChain",
+   "wraps": [
+    "gemini"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Puerto Telegram",
+   "wraps": [
+    "telegram",
+    "consola"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "c1",
+   "from": "operador",
+   "to": "cli",
+   "label": "comando",
+   "variant": "emphasis"
+  },
+  {
+   "id": "c2",
+   "from": "cli",
+   "to": "servicio",
+   "label": "inyecta notificador",
+   "variant": "emphasis"
+  },
+  {
+   "id": "c3",
+   "from": "servicio",
+   "to": "notificador",
+   "label": "enviar(grupo)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "c4",
+   "from": "notificador",
+   "to": "dominio",
+   "label": "verifica · plantilla"
+  },
+  {
+   "id": "c5",
+   "from": "notificador",
+   "to": "gemini",
+   "label": "redactar",
+   "variant": "emphasis"
+  },
+  {
+   "id": "c7",
+   "from": "notificador",
+   "to": "telegram",
+   "label": "publicar",
+   "variant": "emphasis"
+  },
+  {
+   "id": "c9",
+   "from": "notificador",
+   "to": "sqlite",
+   "label": "alucinaciones · memoria"
+  },
+  {
+   "id": "c10",
+   "from": "servicio",
+   "to": "sqlite",
+   "label": "outbox"
+  },
+  {
+   "id": "c11",
+   "from": "cli",
+   "to": "resumir",
+   "label": "una vez al día",
+   "variant": "dashed"
+  },
+  {
+   "id": "c12",
+   "from": "resumir",
+   "to": "impacto",
+   "label": "real del día"
+  },
+  {
+   "id": "c13",
+   "from": "resumir",
+   "to": "notificador",
+   "label": "redactar y publicar"
+  },
+  {
+   "id": "c14",
+   "from": "notificador",
+   "to": "registro",
+   "label": "eventos"
+  },
+  {
+   "id": "c15",
+   "from": "notificador",
+   "to": "consola",
+   "label": "desarrollo",
+   "variant": "dashed"
+  },
+  {
+   "id": "c16",
+   "from": "gemini",
+   "to": "reintentos",
+   "label": "envuelve"
+  },
+  {
+   "id": "c17",
+   "from": "telegram",
+   "to": "reintentos",
+   "label": "envuelve"
+  },
+  {
+   "id": "c6",
+   "from": "gemini",
+   "to": "gemini_api",
+   "label": "HTTPS POST",
+   "variant": "security"
+  },
+  {
+   "id": "c8",
+   "from": "telegram",
+   "to": "telegram_api",
+   "label": "HTTPS sendMessage",
+   "variant": "security"
+  },
+  {
+   "id": "c18",
+   "from": "cli",
+   "to": "preparar",
+   "label": "tras el paso 0"
+  },
+  {
+   "id": "c19",
+   "from": "preparar",
+   "to": "historico",
+   "label": "filas"
+  },
+  {
+   "id": "c20",
+   "from": "historico",
+   "to": "excel",
+   "label": "lee"
+  },
+  {
+   "id": "c21",
+   "from": "preparar",
+   "to": "sqlite",
+   "label": "eventos_similares"
+  },
+  {
+   "id": "c22",
+   "from": "gemini",
+   "to": "prompts",
+   "label": "plantillas"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Puertos nuevos (puertos.py M3)",
+   "items": [
+    "RedactorMensaje → RedactorLangChain (Gemini) · CanalMensajeria → CanalTelegram / CanalConsola",
+    "RepositorioAlucinaciones · MemoriaEnvios · FuenteEventosSimilares · RepositorioSimilares",
+    "FuenteHistorico · FuenteAlertasDelDia · FuenteImpactoReal · BitacoraAgente",
+    "Reusa del M2: Notificador (lo implementa), Reloj, Pausa"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Variables de entorno nuevas (.env M3)",
+   "items": [
+    "Secretas: GEMINI_API_KEY · TELEGRAM_BOT_TOKEN",
+    "CANAL · TELEGRAM_CHAT_ID · TELEGRAM_URL · GEMINI_MODELO · GEMINI_URL",
+    "TIEMPO_ESPERA_LLM_S · REINTENTOS_LLM · REINTENTOS_TELEGRAM · BACKOFF_BASE_S · BACKOFF_MAX_S · VENTANA_MEMORIA_MIN · HORA_RESUMEN"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "El LLM solo redacta",
+   "items": [
+    "Cada número sale del motor o del histórico",
+    "Alucina → fila en alucinaciones y 1 reintento con la corrección",
+    "Vuelve a alucinar o Gemini falla → plantilla"
+   ]
+  },
+  {
+   "dot": "violet",
+   "title": "LangChain, solo en el borde",
+   "items": [
+    "ChatPromptTemplate por tipo (alerta, resumen) + ChatGoogleGenerativeAI con LCEL",
+    "Sin agentes ni LangGraph: el motor decide, el LLM solo redacta",
+    "Cambiar de proveedor = otro modelo en el adaptador; LangSmith apagado"
+   ]
+  }
+ ]
+}

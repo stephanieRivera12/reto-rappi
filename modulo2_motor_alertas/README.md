@@ -75,6 +75,15 @@ uv run pytest                 # rápidas
 uv run pytest -m red          # Open-Meteo real
 ```
 
+## Documentos y diagramas
+
+En `docs/`:
+
+- [`motor_decision.md`](docs/motor_decision.md): reglas del motor y forma del mensaje.
+- [`arquitectura.html`](docs/arquitectura.html): puertos, adaptadores y outbox.
+- [`secuencia.html`](docs/secuencia.html): arranque, revisión y despacho de avisos.
+- [`modelo-datos.html`](docs/modelo-datos.html): las 6 tablas de SQLite.
+
 ## Limitaciones
 
 - **Polígonos cortados.** Excel limita cada celda a 32,767 caracteres y dos polígonos de

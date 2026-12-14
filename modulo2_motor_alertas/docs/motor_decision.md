@@ -208,6 +208,8 @@ El estado vive en la tabla `alertas`, y un índice único parcial impide tener m
 
 ¿Por qué 5 MXN (`PASO_SUBIDA_MXN`)? Por la pendiente del recargo, 5 MXN equivalen a unos +15 % de repartidores, menos que el margen de +19 % de la proyección. Cambios menores caen dentro del error y no vale la pena volver a avisar.
 
+La tabla `mensajes` es el **outbox**: los avisos de una revisión se guardan en la misma transacción que la alerta, se emiten después y se reintentan hasta que `enviado_en` tiene fecha. La entrega es al menos una vez: si el proceso cae entre emitir y marcar, el aviso se reemite una vez al arrancar.
+
 Los bloques de una misma revisión se agrupan en **una sola salida**. Si llueve en toda la ciudad sale un mensaje con varias zonas, no 14 mensajes.
 
 **Simulación con marzo** (la lluvia real como pronóstico):
@@ -225,7 +227,7 @@ El motor no manda ningún bloque repetido. Los 101 cierres son información nuev
 
 ## Forma del mensaje
 
-Una salida por revisión, con un bloque por cada zona que cambió. Se sigue el formato del caso; la precipitación es de la próxima hora porque el horizonte es de 1 h.
+Una salida por revisión, con un bloque por cada zona que cambió; la escribe `NotificadorLog` en el log. Se sigue el formato del caso; la precipitación es de la próxima hora porque el horizonte es de 1 h.
 
 **Abre en ALTO** (Santiago a las 17 h con 7.2 mm/h):
 
@@ -271,7 +273,7 @@ Zonas secundarias a monitorear: Carretera Nacional
 
 ```
 Zona: Santiago
-Precipitación esperada: 0 mm/hr en la próxima hora
+Precipitación esperada: 0.0 mm/hr en la próxima hora
 Riesgo: termina la alerta
 Acción recomendada: volver earnings de 88 a 55 MXN
 ```

@@ -31,7 +31,7 @@ package = false
 pythonpath = ["modulo1_diagnostico", "modulo2_motor_alertas", "modulo3_agente_telegram"]
 testpaths = ["modulo1_diagnostico/tests", "modulo2_motor_alertas/tests", "modulo3_agente_telegram/tests"]
 markers = [
-    "e2e: ejecuta el análisis completo sobre el Excel real",
-    "red: llama al Open-Meteo real",
+    "e2e: ejecuta el análisis completo o la CLI de punta a punta sobre el Excel real",
+    "red: llama a servicios reales (Open-Meteo, Gemini, Telegram)",
 ]
 addopts = "-m 'not e2e and not red'"

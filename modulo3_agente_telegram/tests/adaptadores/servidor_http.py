@@ -1,13 +1,14 @@
 """Servidor HTTP local con respuestas programables para probar adaptadores de red (LLM, Telegram).
 
 Escucha en 127.0.0.1 en un puerto efímero y corre en un hilo. Cada petición (GET o POST) consume
-la siguiente `RespuestaProgramada`; cuando se acaban, repite la última. Guarda método, ruta,
-consulta, cabeceras y cuerpo de cada petición para comprobar qué se pidió y cuántas veces.
+la siguiente `RespuestaProgramada`; cuando se acaban, repite la última. Con `responder_con`, una
+función calcula cada respuesta a partir de la petición. Guarda método, ruta, consulta, cabeceras y
+cuerpo de cada petición para comprobar qué se pidió y cuántas veces.
 """
 
 import json
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,6 +42,9 @@ class Peticion:
     def json(self) -> object:
         """El cuerpo decodificado como JSON."""
         return json.loads(self.cuerpo.decode(CODIFICACION))
+
+
+Responder = Callable[[Peticion], RespuestaProgramada]
 
 
 def respuesta_json(contenido: object, estado: int = ESTADO_OK) -> RespuestaProgramada:
@@ -91,11 +95,14 @@ class _ServidorProgramable(ThreadingHTTPServer):
         super().__init__((DIRECCION, PUERTO_EFIMERO), _Manejador)
         self._candado = threading.Lock()
         self._respuestas: list[RespuestaProgramada] = [RespuestaProgramada()]
+        self._responder: Responder | None = None
         self.peticiones: list[Peticion] = []
 
     def siguiente(self, peticion: Peticion) -> RespuestaProgramada:
         with self._candado:
             self.peticiones.append(peticion)
+            if self._responder is not None:
+                return self._responder(peticion)
             if len(self._respuestas) > 1:
                 return self._respuestas.pop(0)
             return self._respuestas[0]
@@ -103,6 +110,11 @@ class _ServidorProgramable(ThreadingHTTPServer):
     def programar(self, respuestas: Sequence[RespuestaProgramada]) -> None:
         with self._candado:
             self._respuestas = list(respuestas)
+            self._responder = None
+
+    def responder_con(self, responder: Responder) -> None:
+        with self._candado:
+            self._responder = responder
 
     def handle_error(self, request, client_address) -> None:
         """Ignora los errores de conexión del cliente."""
@@ -130,6 +142,10 @@ class ServidorHttp:
     def programar(self, *respuestas: RespuestaProgramada) -> None:
         """Respuestas en orden; la última se repite mientras lleguen peticiones."""
         self._servidor.programar(respuestas)
+
+    def responder_con(self, responder: Responder) -> None:
+        """Cada respuesta la calcula `responder` a partir de la petición (servicio falso con lógica)."""
+        self._servidor.responder_con(responder)
 
 
 @contextmanager

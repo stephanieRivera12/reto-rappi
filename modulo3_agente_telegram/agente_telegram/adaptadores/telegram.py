@@ -1,0 +1,113 @@
+"""`CanalMensajeria` de Telegram: un POST JSON a `sendMessage`, con reintentos y sin filtrar el token."""
+
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+
+import httpx2
+from pydantic import SecretStr
+
+from agente_telegram.adaptadores.reintentos import ConReintentos, ErrorTransitorio
+from agente_telegram.dominio.tipos import IdMensajeCanal, Segundos, TextoMensaje
+from agente_telegram.puertos import PublicacionFallida
+
+LIMITE_TELEGRAM = 4096
+SEPARADOR_BLOQUES = "\n\n"
+RUTA_ENVIO = "{url}/bot{token}/sendMessage"
+CLAVE_CHAT = "chat_id"
+CLAVE_TEXTO = "text"
+CLAVE_OK = "ok"
+CLAVE_RESULTADO = "result"
+CLAVE_ID_MENSAJE = "message_id"
+CLAVE_PARAMETROS = "parameters"
+CLAVE_REINTENTAR_EN = "retry_after"
+ESTADO_DEMASIADAS_PETICIONES = 429
+ESTADOS_TRANSITORIOS = frozenset({408, ESTADO_DEMASIADAS_PETICIONES})
+ESTADO_MINIMO_SERVIDOR = 500
+ESTADO_MINIMO_ERROR = 400
+SIN_ESPERA = 0
+
+
+@dataclass(frozen=True, slots=True)
+class AjustesTelegram:
+    url: str
+    token: SecretStr
+    chat_id: int
+    tiempo_espera: Segundos
+
+
+class CanalTelegram:
+    """Implementa `CanalMensajeria`. El token va en la ruta, así que ningún motivo nombra la URL."""
+
+    def __init__(self, ajustes: AjustesTelegram, reintentos: ConReintentos) -> None:
+        self._ajustes = ajustes
+        self._reintentos = reintentos
+
+    def publicar(self, texto: TextoMensaje) -> IdMensajeCanal:
+        """Envía el texto en trozos de a lo más `LIMITE_TELEGRAM`; devuelve el id del último."""
+        id_mensaje = None
+        for trozo in partir(texto):
+            try:
+                id_mensaje = self._reintentos.ejecutar(lambda trozo=trozo: self._enviar(trozo))
+            except ErrorTransitorio as error:
+                raise PublicacionFallida(f"reintentos agotados: {error}") from error
+        return IdMensajeCanal(str(id_mensaje))
+
+    def _enviar(self, texto: str) -> int:
+        """Una petición; traduce los errores a transitorios o definitivos con motivos sin secretos."""
+        try:
+            respuesta = httpx2.post(
+                RUTA_ENVIO.format(url=self._ajustes.url, token=self._ajustes.token.get_secret_value()),
+                json={CLAVE_CHAT: self._ajustes.chat_id, CLAVE_TEXTO: texto},
+                timeout=self._ajustes.tiempo_espera,
+            )
+        except httpx2.TransportError as error:
+            raise ErrorTransitorio(
+                f"error de red o tiempo agotado: {type(error).__name__}"
+            ) from error
+        return _id_mensaje(respuesta)
+
+
+def partir(texto: str) -> Iterator[str]:
+    """Trozos de a lo más `LIMITE_TELEGRAM`, juntando bloques enteros; un bloque largo se corta."""
+    actual = ""
+    for bloque in _bloques(texto):
+        unido = f"{actual}{SEPARADOR_BLOQUES}{bloque}" if actual else bloque
+        if len(unido) <= LIMITE_TELEGRAM:
+            actual = unido
+            continue
+        yield actual
+        actual = bloque
+    yield actual
+
+
+def _bloques(texto: str) -> Iterator[str]:
+    for bloque in texto.split(SEPARADOR_BLOQUES):
+        for inicio in range(0, max(len(bloque), 1), LIMITE_TELEGRAM):
+            yield bloque[inicio : inicio + LIMITE_TELEGRAM]
+
+
+def _id_mensaje(respuesta: httpx2.Response) -> int:
+    estado = respuesta.status_code
+    if estado in ESTADOS_TRANSITORIOS or estado >= ESTADO_MINIMO_SERVIDOR:
+        raise ErrorTransitorio(f"error de Telegram: {estado}", _espera_pedida(respuesta))
+    if estado >= ESTADO_MINIMO_ERROR:
+        raise PublicacionFallida(f"Telegram rechazó el mensaje: {estado}")
+    return _leer_id(respuesta)
+
+
+def _espera_pedida(respuesta: httpx2.Response) -> Segundos:
+    """`parameters.retry_after` del 429; sin él (u otro cuerpo) no hay espera mínima."""
+    try:
+        return Segundos(respuesta.json()[CLAVE_PARAMETROS][CLAVE_REINTENTAR_EN])
+    except (ValueError, KeyError, TypeError):
+        return Segundos(SIN_ESPERA)
+
+
+def _leer_id(respuesta: httpx2.Response) -> int:
+    try:
+        cuerpo: Mapping = respuesta.json()
+        if cuerpo[CLAVE_OK] is True:
+            return cuerpo[CLAVE_RESULTADO][CLAVE_ID_MENSAJE]
+    except (ValueError, KeyError, TypeError) as error:
+        raise PublicacionFallida(f"respuesta inválida: {type(error).__name__}") from error
+    raise PublicacionFallida("Telegram respondió ok: false")

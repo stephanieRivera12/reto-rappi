@@ -2,13 +2,19 @@
 
 from dataclasses import replace
 
-from agente_telegram.dominio.tipos import EnvioCanal
+from agente_telegram.dominio.tipos import EnvioCanal, TipoEnvio
 from motor_alertas.dominio.tipos import AvisoPendiente, GrupoAvisos, TipoAviso
 
 
+TIPOS_DE_ACCION = frozenset({TipoEnvio.ABRE, TipoEnvio.ESCALA, TipoEnvio.SUBE})
+
+
 def filtrar_por_memoria(grupo: GrupoAvisos, previos: tuple[EnvioCanal, ...]) -> GrupoAvisos:
-    """Quita los avisos cuya zona, nivel y pago destino ya se publicaron; un cierre nunca se quita."""
-    conservados = tuple(p for p in grupo.avisos if not _ya_publicado(p, previos))
+    """Quita los avisos cuya zona, nivel y pago destino ya se publicaron; un cierre nunca se quita.
+
+    Solo cuentan los envíos de acción (abre, escala, sube): un cierre o resumen previo no silencia nada."""
+    acciones = tuple(p for p in previos if p.tipo in TIPOS_DE_ACCION)
+    conservados = tuple(p for p in grupo.avisos if not _ya_publicado(p, acciones))
     return replace(grupo, avisos=conservados)
 
 

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime
 
 from agente_telegram.dominio.memoria import filtrar_por_memoria
@@ -64,3 +65,10 @@ def test_memoria_pago_nulo_coincide_con_pago_nulo():
     g = grupo(aviso(nivel=NivelRiesgo.MEDIO, pago_a=None))
     previos = (envio(nivel=NivelRiesgo.MEDIO, pago_a=None),)
     assert filtrar_por_memoria(g, previos).avisos == ()
+
+
+def test_memoria_ignora_cierres_y_resumenes_previos():
+    g = grupo(aviso(tipo=TipoAviso.ABRE))
+    for tipo in (TipoEnvio.CIERRA, TipoEnvio.RESUMEN):
+        previo = replace(envio(), tipo=tipo)
+        assert filtrar_por_memoria(g, (previo,)) == g

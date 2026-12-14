@@ -13,8 +13,10 @@ from agente_telegram.dominio.tipos import (
     EnvioCanal,
     EventoAgente,
     IdMensajeCanal,
+    NombreModelo,
     OrigenTexto,
     Redaccion,
+    RespaldoRedaccion,
     ResultadoVerificacion,
     SolicitudRedaccion,
     TextoMensaje,
@@ -32,7 +34,8 @@ from agente_telegram.puertos import (
     RedactorMensaje,
     RepositorioAlucinaciones,
 )
-from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, NombreZona
+from motor_alertas.dominio.proyeccion import hora_objetivo
+from motor_alertas.dominio.tipos import Aviso, AvisoPendiente, GrupoAvisos, NombreZona
 from motor_alertas.puertos import NotificacionFallida, Reloj
 
 REINTENTOS_POR_ALUCINACION = 1
@@ -55,10 +58,42 @@ class DependenciasAgente:
 
 
 @dataclass(frozen=True, slots=True)
+class _Consumo:
+    """Lo gastado en el LLM por un mensaje: todos los borradores, también los rechazados."""
+
+    modelo: NombreModelo | None
+    tokens_entrada: int
+    tokens_salida: int
+
+    def con(self, redaccion: Redaccion) -> "_Consumo":
+        return _Consumo(
+            redaccion.modelo,
+            self.tokens_entrada + redaccion.tokens_entrada,
+            self.tokens_salida + redaccion.tokens_salida,
+        )
+
+
+SIN_CONSUMO = _Consumo(None, 0, 0)
+
+
+@dataclass(frozen=True, slots=True)
 class _Redactado:
     texto: TextoMensaje
     origen: OrigenTexto
-    redaccion: Redaccion | None
+    consumo: _Consumo
+
+
+@dataclass(frozen=True, slots=True)
+class _Borrador:
+    redaccion: Redaccion
+    verificacion: ResultadoVerificacion
+
+
+@dataclass(frozen=True, slots=True)
+class _Publicacion:
+    origen: OrigenTexto
+    id_mensaje: IdMensajeCanal
+    publicado_en: datetime
 
 
 class NotificadorAgente:
@@ -71,77 +106,63 @@ class NotificadorAgente:
             self._anotar_evento(EVENTO_SILENCIADO, {"zonas": list(_zonas(grupo.avisos))})
             return
         contexto = self._contexto(pendientes)
-        solicitud = SolicitudRedaccion(
-            TipoSolicitud.ALERTA, datos_alerta(pendientes, contexto), cifras_esperadas(pendientes, contexto)
+        respaldo = RespaldoRedaccion(
+            plantilla(pendientes, contexto), pendientes.revision_en, _zonas(pendientes.avisos)
         )
-        redactado = self._redactar(
-            solicitud, plantilla(pendientes, contexto), pendientes.revision_en, _zonas(pendientes.avisos)
-        )
+        redactado = self._redactar(_solicitud(pendientes, contexto), respaldo)
         id_mensaje = self._publicar(redactado.texto)
         self._d.memoria.anotar(self._envios(pendientes, redactado.origen, id_mensaje))
         self._anotar_enviado(pendientes, redactado, id_mensaje)
 
     def redactar_verificado(
-        self,
-        solicitud: SolicitudRedaccion,
-        plantilla_texto: TextoMensaje,
-        revision_en: datetime,
-        zonas: tuple[NombreZona, ...],
+        self, solicitud: SolicitudRedaccion, respaldo: RespaldoRedaccion
     ) -> tuple[TextoMensaje, OrigenTexto]:
         """Texto del LLM verificado o, si no se puede, la plantilla; con su origen."""
-        redactado = self._redactar(solicitud, plantilla_texto, revision_en, zonas)
+        redactado = self._redactar(solicitud, respaldo)
         return redactado.texto, redactado.origen
 
-    def _redactar(
-        self,
-        solicitud: SolicitudRedaccion,
-        plantilla_texto: TextoMensaje,
-        revision_en: datetime,
-        zonas: tuple[NombreZona, ...],
-    ) -> _Redactado:
-        try:
-            return self._intentar(solicitud, plantilla_texto, revision_en, zonas, intento=1)
-        except RedaccionFallida as error:
-            self._anotar_evento(
-                EVENTO_FALLO_LLM, {"zonas": list(zonas), "error": type(error).__name__}
-            )
-            return _Redactado(plantilla_texto, OrigenTexto.PLANTILLA_FALLO_LLM, None)
+    def _redactar(self, solicitud: SolicitudRedaccion, respaldo: RespaldoRedaccion) -> _Redactado:
+        return self._intentar(solicitud, respaldo, _Intento(1, SIN_CONSUMO))
 
     def _intentar(
-        self,
-        solicitud: SolicitudRedaccion,
-        plantilla_texto: TextoMensaje,
-        revision_en: datetime,
-        zonas: tuple[NombreZona, ...],
-        intento: int,
+        self, solicitud: SolicitudRedaccion, respaldo: RespaldoRedaccion, intento: "_Intento"
     ) -> _Redactado:
-        redaccion = self._d.redactor.redactar(solicitud)
+        try:
+            redaccion = self._d.redactor.redactar(solicitud)
+        except RedaccionFallida as error:
+            return self._fallo_llm(respaldo, intento.consumo, error)
+        consumo = intento.consumo.con(redaccion)
         verificacion = verificar(redaccion.texto, solicitud.cifras)
         if verificacion.valido:
-            origen = OrigenTexto.LLM if intento == 1 else OrigenTexto.LLM_CORREGIDO
-            return _Redactado(redaccion.texto, origen, redaccion)
-        self._registrar_alucinacion(redaccion, verificacion, revision_en, zonas, intento)
-        if intento > REINTENTOS_POR_ALUCINACION:
-            return _Redactado(plantilla_texto, OrigenTexto.PLANTILLA_ALUCINACION, redaccion)
+            return _Redactado(redaccion.texto, intento.origen_valido(), consumo)
+        self._registrar_alucinacion(_Borrador(redaccion, verificacion), respaldo, intento.numero)
+        if intento.numero > REINTENTOS_POR_ALUCINACION:
+            return _Redactado(respaldo.plantilla_texto, OrigenTexto.PLANTILLA_ALUCINACION, consumo)
         corregida = solicitud_corregida(solicitud, verificacion)
-        return self._intentar(corregida, plantilla_texto, revision_en, zonas, intento + 1)
+        return self._intentar(corregida, respaldo, _Intento(intento.numero + 1, consumo))
+
+    def _fallo_llm(
+        self, respaldo: RespaldoRedaccion, consumo: _Consumo, error: RedaccionFallida
+    ) -> _Redactado:
+        self._anotar_evento(
+            EVENTO_FALLO_LLM, {"zonas": list(respaldo.zonas), "error": type(error).__name__}
+        )
+        return _Redactado(respaldo.plantilla_texto, OrigenTexto.PLANTILLA_FALLO_LLM, consumo)
 
     def _registrar_alucinacion(
-        self,
-        redaccion: Redaccion,
-        verificacion: ResultadoVerificacion,
-        revision_en: datetime,
-        zonas: tuple[NombreZona, ...],
-        intento: int,
+        self, borrador: _Borrador, respaldo: RespaldoRedaccion, intento: int
     ) -> None:
-        ahora = self._d.reloj.ahora()
+        redaccion, verificacion = borrador.redaccion, borrador.verificacion
         self._d.alucinaciones.guardar(
-            Alucinacion(revision_en, zonas, redaccion.modelo, intento, redaccion.texto, verificacion, ahora)
+            Alucinacion(
+                respaldo.revision_en, respaldo.zonas, redaccion.modelo, intento,
+                redaccion.texto, verificacion, self._d.reloj.ahora(),
+            )
         )
         self._anotar_evento(
             EVENTO_ALUCINACION,
             {
-                "zonas": list(zonas),
+                "zonas": list(respaldo.zonas),
                 "intento": intento,
                 "faltan": [c.texto for c in verificacion.faltantes],
                 "sobran": list(verificacion.inventadas),
@@ -153,13 +174,10 @@ class NotificadorAgente:
         return filtrar_por_memoria(grupo, previos)
 
     def _contexto(self, grupo: GrupoAvisos) -> ContextoGrupo:
+        hora = hora_objetivo(grupo.revision_en)
         return ContextoGrupo(
             eventos={
-                p.aviso.zona: self._d.similares.similares(
-                    p.aviso.zona,
-                    grupo.revision_en + timedelta(hours=p.aviso.horizonte_h),
-                    p.aviso.mm,
-                )
+                p.aviso.zona: self._d.similares.similares(p.aviso.zona, hora, p.aviso.mm)
                 for p in grupo.avisos
             }
         )
@@ -173,21 +191,21 @@ class NotificadorAgente:
     def _envios(
         self, grupo: GrupoAvisos, origen: OrigenTexto, id_mensaje: IdMensajeCanal
     ) -> tuple[EnvioCanal, ...]:
-        publicado_en = self._d.reloj.ahora()
-        return tuple(
-            _envio(p.aviso, origen, id_mensaje, publicado_en) for p in grupo.avisos
-        )
+        publicacion = _Publicacion(origen, id_mensaje, self._d.reloj.ahora())
+        return tuple(_envio(p.aviso, publicacion) for p in grupo.avisos)
 
-    def _anotar_enviado(self, grupo: GrupoAvisos, redactado: _Redactado, id_mensaje: IdMensajeCanal) -> None:
-        redaccion = redactado.redaccion
+    def _anotar_enviado(
+        self, grupo: GrupoAvisos, redactado: _Redactado, id_mensaje: IdMensajeCanal
+    ) -> None:
+        consumo = redactado.consumo
         self._anotar_evento(
             EVENTO_ENVIADO,
             {
                 "zonas": list(_zonas(grupo.avisos)),
                 "origen_texto": redactado.origen.value,
-                "modelo": redaccion.modelo if redaccion else None,
-                "tokens_entrada": redaccion.tokens_entrada if redaccion else None,
-                "tokens_salida": redaccion.tokens_salida if redaccion else None,
+                "modelo": consumo.modelo,
+                "tokens_entrada": consumo.tokens_entrada,
+                "tokens_salida": consumo.tokens_salida,
                 "id_mensaje_canal": id_mensaje,
             },
         )
@@ -196,18 +214,33 @@ class NotificadorAgente:
         self._d.bitacora.anotar(EventoAgente(nombre, self._d.reloj.ahora(), detalle))
 
 
-def _zonas(avisos) -> tuple[NombreZona, ...]:
+@dataclass(frozen=True, slots=True)
+class _Intento:
+    numero: int
+    consumo: _Consumo
+
+    def origen_valido(self) -> OrigenTexto:
+        return OrigenTexto.LLM if self.numero == 1 else OrigenTexto.LLM_CORREGIDO
+
+
+def _solicitud(grupo: GrupoAvisos, contexto: ContextoGrupo) -> SolicitudRedaccion:
+    return SolicitudRedaccion(
+        TipoSolicitud.ALERTA, datos_alerta(grupo, contexto), cifras_esperadas(grupo, contexto)
+    )
+
+
+def _zonas(avisos: tuple[AvisoPendiente, ...]) -> tuple[NombreZona, ...]:
     return tuple(dict.fromkeys(p.aviso.zona for p in avisos))
 
 
-def _envio(aviso: Aviso, origen: OrigenTexto, id_mensaje: IdMensajeCanal, publicado_en: datetime) -> EnvioCanal:
+def _envio(aviso: Aviso, publicacion: _Publicacion) -> EnvioCanal:
     return EnvioCanal(
         tipo=TipoEnvio(aviso.tipo.value),
         zona=aviso.zona,
         nivel=aviso.nivel,
         pago_a=aviso.pago_a,
         fecha_resumen=None,
-        origen=origen,
-        id_mensaje=id_mensaje,
-        publicado_en=publicado_en,
+        origen=publicacion.origen,
+        id_mensaje=publicacion.id_mensaje,
+        publicado_en=publicacion.publicado_en,
     )

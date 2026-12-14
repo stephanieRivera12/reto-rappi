@@ -163,3 +163,12 @@ class EventoAgente:
     evento: str
     momento: datetime
     detalle: Mapping[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class RespaldoRedaccion:
+    """Lo que se necesita si el LLM no entrega un texto válido: la plantilla y a qué revisión y zonas pertenece."""
+
+    plantilla_texto: TextoMensaje
+    revision_en: datetime
+    zonas: tuple[NombreZona, ...]

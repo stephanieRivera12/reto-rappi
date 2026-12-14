@@ -27,7 +27,7 @@ dev = [
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["modulo1_diagnostico", "modulo2_motor_alertas", "modulo3_agente_telegram", "modulo3_agente_telegram/tests/dominio"]
+pythonpath = ["modulo1_diagnostico", "modulo2_motor_alertas", "modulo3_agente_telegram"]
 testpaths = ["modulo1_diagnostico/tests", "modulo2_motor_alertas/tests", "modulo3_agente_telegram/tests"]
 markers = [
     "e2e: ejecuta el análisis completo sobre el Excel real",

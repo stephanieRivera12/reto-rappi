@@ -92,6 +92,8 @@ class BitacoraEnLista:
 class SimilaresFijos:
     def __init__(self, por_zona: dict[str, EventosSimilares] | None = None) -> None:
         self._por_zona = por_zona or {}
+        self.llamadas: list[tuple[NombreZona, datetime, MmPorHora]] = []
 
     def similares(self, zona: NombreZona, hora: datetime, mm: MmPorHora) -> EventosSimilares | None:
+        self.llamadas.append((zona, hora, mm))
         return self._por_zona.get(zona)

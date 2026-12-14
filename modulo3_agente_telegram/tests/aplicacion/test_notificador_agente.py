@@ -17,6 +17,7 @@ from agente_telegram.dominio.tipos import (
     NombreModelo,
     OrigenTexto,
     Redaccion,
+    RespaldoRedaccion,
     SolicitudRedaccion,
     TextoMensaje,
     TipoEnvio,
@@ -67,13 +68,14 @@ class Escenario:
         self.alucinaciones = AlucinacionesEnLista()
         self.memoria = MemoriaEnLista(previos)
         self.bitacora = BitacoraEnLista()
+        self.similares = SimilaresFijos(SIMILARES)
         self.notificador = NotificadorAgente(
             DependenciasAgente(
                 redactor=self.redactor,
                 canal=self.canal,
                 alucinaciones=self.alucinaciones,
                 memoria=self.memoria,
-                similares=SimilaresFijos(SIMILARES),
+                similares=self.similares,
                 bitacora=self.bitacora,
                 reloj=RelojFijoAgente(AHORA),
                 ventana=VENTANA,
@@ -93,12 +95,8 @@ class Escenario:
         return self.memoria.envios[-1].origen
 
 
-def armar(guion) -> Escenario:
-    return Escenario(guion)
-
-
 def test_llm_valido_publica_el_texto_del_llm():
-    e = armar(lambda v: [redaccion(v)])
+    e = Escenario(lambda v: [redaccion(v)])
     e.enviar()
     assert e.canal.publicados == [TextoMensaje(e.valido())]
     assert e.alucinaciones.guardadas == []
@@ -107,7 +105,7 @@ def test_llm_valido_publica_el_texto_del_llm():
 
 
 def test_alucina_y_corrige_publica_llm_corregido():
-    e = armar(lambda v: [redaccion(TEXTO_INVENTADO), redaccion(v)])
+    e = Escenario(lambda v: [redaccion(TEXTO_INVENTADO), redaccion(v)])
     e.enviar()
     assert [a.intento for a in e.alucinaciones.guardadas] == [1]
     assert e.redactor.solicitudes[0].correccion is None
@@ -118,15 +116,17 @@ def test_alucina_y_corrige_publica_llm_corregido():
 
 
 def test_alucina_dos_veces_publica_plantilla():
-    e = armar(lambda v: [redaccion(TEXTO_INVENTADO)] * (1 + REINTENTOS_POR_ALUCINACION))
+    e = Escenario(lambda v: [redaccion(TEXTO_INVENTADO)] * (1 + REINTENTOS_POR_ALUCINACION))
     e.enviar()
     assert [a.intento for a in e.alucinaciones.guardadas] == [1, 2]
+    assert e.redactor.solicitudes[1].correccion is not None
     assert e.canal.publicados == [TextoMensaje(e.plantilla())]
     assert e.origen_anotado() is OrigenTexto.PLANTILLA_ALUCINACION
+    assert e.bitacora.nombres() == ["alucinacion", "alucinacion", "enviado"]
 
 
 def test_alucina_y_el_reintento_falla_publica_plantilla():
-    e = armar(lambda v: [redaccion(TEXTO_INVENTADO), RedaccionFallida("cuota")])
+    e = Escenario(lambda v: [redaccion(TEXTO_INVENTADO), RedaccionFallida("cuota")])
     e.enviar()
     assert [a.intento for a in e.alucinaciones.guardadas] == [1]
     assert e.canal.publicados == [TextoMensaje(e.plantilla())]
@@ -135,7 +135,7 @@ def test_alucina_y_el_reintento_falla_publica_plantilla():
 
 
 def test_llm_falla_publica_plantilla_sin_alucinacion():
-    e = armar(lambda v: [RedaccionFallida("tiempo")])
+    e = Escenario(lambda v: [RedaccionFallida("tiempo")])
     e.enviar()
     assert e.alucinaciones.guardadas == []
     assert e.canal.publicados == [TextoMensaje(e.plantilla())]
@@ -144,7 +144,7 @@ def test_llm_falla_publica_plantilla_sin_alucinacion():
 
 
 def test_alucinacion_guarda_texto_modelo_y_zonas():
-    e = armar(lambda v: [redaccion(TEXTO_INVENTADO), redaccion(v)])
+    e = Escenario(lambda v: [redaccion(TEXTO_INVENTADO), redaccion(v)])
     e.enviar()
     guardada = e.alucinaciones.guardadas[0]
     assert guardada.texto_llm == TEXTO_INVENTADO
@@ -191,13 +191,13 @@ def test_anota_un_envio_por_bloque_publicado():
 
 
 def test_alerta_pide_tipo_alerta():
-    e = armar(lambda v: [redaccion(v)])
+    e = Escenario(lambda v: [redaccion(v)])
     e.enviar()
     assert e.redactor.solicitudes[0].tipo is TipoSolicitud.ALERTA
 
 
 def test_enviado_registra_origen_modelo_tokens_y_mensaje():
-    e = armar(lambda v: [redaccion(v)])
+    e = Escenario(lambda v: [redaccion(v)])
     e.enviar()
     detalle = e.bitacora.eventos[-1].detalle
     assert detalle == {
@@ -211,12 +211,39 @@ def test_enviado_registra_origen_modelo_tokens_y_mensaje():
 
 
 def test_redactar_verificado_es_publico_y_no_depende_del_grupo():
-    e = armar(lambda v: [redaccion(v)])
+    e = Escenario(lambda v: [redaccion(v)])
     solicitud = SolicitudRedaccion(
         TipoSolicitud.RESUMEN, datos_alerta(e.grupo, e.contexto), cifras_esperadas(e.grupo, e.contexto)
     )
-    resultado = e.notificador.redactar_verificado(
-        solicitud, TextoMensaje("respaldo"), REVISION, ("Santiago",)
-    )
+    respaldo = RespaldoRedaccion(TextoMensaje("respaldo"), REVISION, ("Santiago",))
+    resultado = e.notificador.redactar_verificado(solicitud, respaldo)
     assert resultado == (TextoMensaje(e.valido()), OrigenTexto.LLM)
     assert e.redactor.solicitudes[0].tipo is TipoSolicitud.RESUMEN
+
+
+def test_pide_similares_con_la_hora_objetivo_y_la_lluvia_del_aviso():
+    e = Escenario(lambda v: [redaccion(v)])
+    e.enviar()
+    assert e.similares.llamadas == [("Santiago", datetime(2026, 3, 12, 18, 0), 7.2)]
+
+
+def test_enviado_suma_tokens_de_los_dos_borradores_alucinados():
+    e = Escenario(lambda v: [redaccion(TEXTO_INVENTADO)] * 2)
+    e.enviar()
+    detalle = e.bitacora.eventos[-1].detalle
+    assert (detalle["modelo"], detalle["tokens_entrada"], detalle["tokens_salida"]) == (MODELO, 200, 80)
+
+
+def test_enviado_cuenta_el_borrador_pagado_aunque_el_reintento_falle():
+    e = Escenario(lambda v: [redaccion(TEXTO_INVENTADO), RedaccionFallida("cuota")])
+    e.enviar()
+    detalle = e.bitacora.eventos[-1].detalle
+    assert (detalle["modelo"], detalle["tokens_entrada"], detalle["tokens_salida"]) == (MODELO, 100, 40)
+
+
+def test_enviado_sin_borrador_no_tiene_modelo_y_cuenta_cero_tokens():
+    e = Escenario(lambda v: [RedaccionFallida("tiempo")])
+    e.enviar()
+    detalle = e.bitacora.eventos[-1].detalle
+    assert (detalle["modelo"], detalle["tokens_entrada"], detalle["tokens_salida"]) == (None, 0, 0)
+    assert detalle["origen_texto"] == "plantilla_fallo_llm"

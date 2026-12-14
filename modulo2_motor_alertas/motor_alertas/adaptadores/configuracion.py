@@ -31,13 +31,31 @@ VAR_HORIZONTE = "HORIZONTE_H"
 VAR_PASO = "PASO_SUBIDA_MXN"
 VAR_MINUTOS = "MINUTOS_PARA_ACTUAR"
 
-# Rangos (mínimo, máximo); los marcados "abierto" excluyen el mínimo
-HORIZONTE_RANGO = (1, 3)
-REINTENTOS_RANGO = (0, 5)
-TIEMPO_ESPERA_RANGO_ABIERTO = (0, 60)
-FRECUENCIA_RANGO_ABIERTO = (0, 1440)
-PASO_SUBIDA_RANGO_ABIERTO = (0, 50)
-MINUTOS_RANGO = (1, 120)
+
+
+@dataclass(frozen=True)
+class Rango:
+    """Intervalo numérico; `abierto` excluye el mínimo."""
+
+    minimo: float
+    maximo: float
+    abierto: bool = False
+
+    def contiene(self, valor: float) -> bool:
+        pasa_minimo = valor > self.minimo if self.abierto else valor >= self.minimo
+        return pasa_minimo and valor <= self.maximo
+
+    def describir(self) -> str:
+        izquierda = "mayor que" if self.abierto else "al menos"
+        return f"{izquierda} {self.minimo} y hasta {self.maximo}"
+
+
+HORIZONTE_RANGO = Rango(1, 3)
+REINTENTOS_RANGO = Rango(0, 5)
+TIEMPO_ESPERA_RANGO = Rango(0, 60, abierto=True)
+FRECUENCIA_RANGO = Rango(0, 1440, abierto=True)
+PASO_SUBIDA_RANGO = Rango(0, 50, abierto=True)
+MINUTOS_RANGO = Rango(1, 120)
 
 FORMATO_FECHA_REPETICION = "%Y-%m-%dT%H"
 INICIO_REPETICION = "2024-03-01T00"
@@ -81,60 +99,84 @@ def _invalida(variable: str, motivo: str) -> ConfiguracionInvalida:
     return ConfiguracionInvalida(f"{variable}: {motivo}")
 
 
-def _entero(variable: str, texto: str, minimo: int, maximo: int) -> int:
-    try:
-        valor = int(texto)
-    except ValueError:
-        raise _invalida(variable, f"'{texto}' no es un entero") from None
-    if not minimo <= valor <= maximo:
-        raise _invalida(variable, f"debe estar entre {minimo} y {maximo}")
-    return valor
+Validador = Callable[[str], object]
 
 
-def _decimal_abierto(variable: str, texto: str, minimo: float, maximo: float) -> float:
-    try:
-        valor = float(texto)
-    except ValueError:
-        raise _invalida(variable, f"'{texto}' no es un número") from None
-    if not minimo < valor <= maximo:
-        raise _invalida(variable, f"debe ser mayor que {minimo} y hasta {maximo}")
-    return valor
+def _entero_en(variable: str, rango: Rango) -> Callable[[str], int]:
+    def validar(texto: str) -> int:
+        try:
+            valor = int(texto)
+        except ValueError:
+            raise _invalida(variable, f"'{texto}' no es un entero") from None
+        if not rango.contiene(valor):
+            raise _invalida(variable, f"debe ser {rango.describir()}")
+        return valor
+
+    return validar
 
 
-def _opcion(variable: str, texto: str, tipo: Callable[[str], object]):
-    try:
-        return tipo(texto)
-    except ValueError:
-        raise _invalida(variable, f"'{texto}' no es una opción válida") from None
+def _decimal_en(variable: str, rango: Rango) -> Callable[[str], float]:
+    def validar(texto: str) -> float:
+        try:
+            valor = float(texto)
+        except ValueError:
+            raise _invalida(variable, f"'{texto}' no es un número") from None
+        if not rango.contiene(valor):
+            raise _invalida(variable, f"debe ser {rango.describir()}")
+        return valor
+
+    return validar
 
 
-def _zona(variable: str, texto: str) -> ZoneInfo:
-    try:
-        return ZoneInfo(texto)
-    except (ZoneInfoNotFoundError, ValueError):
-        raise _invalida(variable, f"zona horaria desconocida '{texto}'") from None
+def _opcion_de(variable: str, tipo: Callable[[str], object]) -> Validador:
+    def validar(texto: str) -> object:
+        try:
+            return tipo(texto)
+        except ValueError:
+            raise _invalida(variable, f"'{texto}' no es una opción válida") from None
+
+    return validar
 
 
-def _url(variable: str, texto: str) -> str:
-    partes = urlparse(texto)
-    es_seguro = partes.scheme == ESQUEMA_SEGURO and bool(partes.hostname)
-    es_local = partes.scheme == ESQUEMA_LOCAL and partes.hostname in HOSTS_HTTP_PERMITIDOS
-    if not (es_seguro or es_local):
-        raise _invalida(variable, "debe ser https (http solo hacia localhost)")
-    return texto
+def _zona_valida(variable: str) -> Callable[[str], ZoneInfo]:
+    def validar(texto: str) -> ZoneInfo:
+        try:
+            return ZoneInfo(texto)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise _invalida(variable, f"zona horaria desconocida '{texto}'") from None
+
+    return validar
 
 
-def _ruta(variable: str, texto: str, raiz: Path) -> Path:
-    ruta = (raiz / texto).resolve()
-    if not ruta.is_relative_to(raiz.resolve()):
-        raise _invalida(variable, "la ruta debe quedar dentro del repositorio")
-    return ruta
+def _url_valida(variable: str) -> Callable[[str], str]:
+    def validar(texto: str) -> str:
+        partes = urlparse(texto)
+        es_seguro = partes.scheme == ESQUEMA_SEGURO and bool(partes.hostname)
+        es_local = partes.scheme == ESQUEMA_LOCAL and partes.hostname in HOSTS_HTTP_PERMITIDOS
+        if not (es_seguro or es_local):
+            raise _invalida(variable, "debe ser https (http solo hacia localhost)")
+        return texto
+
+    return validar
 
 
-def _nivel_log(variable: str, texto: str) -> str:
-    if texto not in NIVELES_LOG:
-        raise _invalida(variable, f"debe ser uno de {', '.join(NIVELES_LOG)}")
-    return texto
+def _ruta_en(variable: str, raiz: Path) -> Callable[[str], Path]:
+    def validar(texto: str) -> Path:
+        ruta = (raiz / texto).resolve()
+        if not ruta.is_relative_to(raiz.resolve()):
+            raise _invalida(variable, "la ruta debe quedar dentro del repositorio")
+        return ruta
+
+    return validar
+
+
+def _nivel_log_valido(variable: str) -> Callable[[str], str]:
+    def validar(texto: str) -> str:
+        if texto not in NIVELES_LOG:
+            raise _invalida(variable, f"debe ser uno de {', '.join(NIVELES_LOG)}")
+        return texto
+
+    return validar
 
 
 def _fecha_repeticion(texto: str, zona: ZoneInfo) -> datetime:
@@ -156,29 +198,26 @@ def _texto(entorno: Mapping[str, str], variable: str) -> str:
     return valor.strip()
 
 
-def _validadores_de_rutas(raiz: Path) -> dict[str, Callable[[str], Path]]:
-    return {
-        variable: (lambda texto, v=variable: _ruta(v, texto, raiz))
-        for variable in (
-            VAR_RUTA_BD, VAR_RUTA_BD_REPETICION, VAR_RUTA_PARAMETROS,
-            VAR_RUTA_EXCEL, VAR_RUTA_LOG,
-        )
-    }
+def _validadores_de_rutas(raiz: Path) -> dict[str, Validador]:
+    variables = (
+        VAR_RUTA_BD, VAR_RUTA_BD_REPETICION, VAR_RUTA_PARAMETROS, VAR_RUTA_EXCEL, VAR_RUTA_LOG,
+    )
+    return {variable: _ruta_en(variable, raiz) for variable in variables}
 
 
-def _validadores_de_valores() -> dict[str, Callable[[str], object]]:
+def _validadores_de_valores() -> dict[str, Validador]:
     return {
-        VAR_URL: lambda t: _url(VAR_URL, t),
-        VAR_ZONA: lambda t: _zona(VAR_ZONA, t),
-        VAR_ESPERA: lambda t: _decimal_abierto(VAR_ESPERA, t, *TIEMPO_ESPERA_RANGO_ABIERTO),
-        VAR_REINTENTOS: lambda t: _entero(VAR_REINTENTOS, t, *REINTENTOS_RANGO),
-        VAR_MODO: lambda t: _opcion(VAR_MODO, t, Modo),
-        VAR_FRECUENCIA: lambda t: _decimal_abierto(VAR_FRECUENCIA, t, *FRECUENCIA_RANGO_ABIERTO),
-        VAR_NIVEL_LOG: lambda t: _nivel_log(VAR_NIVEL_LOG, t),
-        VAR_PERCENTIL: lambda t: _opcion(VAR_PERCENTIL, t, Percentil),
-        VAR_HORIZONTE: lambda t: _entero(VAR_HORIZONTE, t, *HORIZONTE_RANGO),
-        VAR_PASO: lambda t: _decimal_abierto(VAR_PASO, t, *PASO_SUBIDA_RANGO_ABIERTO),
-        VAR_MINUTOS: lambda t: _entero(VAR_MINUTOS, t, *MINUTOS_RANGO),
+        VAR_URL: _url_valida(VAR_URL),
+        VAR_ZONA: _zona_valida(VAR_ZONA),
+        VAR_ESPERA: _decimal_en(VAR_ESPERA, TIEMPO_ESPERA_RANGO),
+        VAR_REINTENTOS: _entero_en(VAR_REINTENTOS, REINTENTOS_RANGO),
+        VAR_MODO: _opcion_de(VAR_MODO, Modo),
+        VAR_FRECUENCIA: _decimal_en(VAR_FRECUENCIA, FRECUENCIA_RANGO),
+        VAR_NIVEL_LOG: _nivel_log_valido(VAR_NIVEL_LOG),
+        VAR_PERCENTIL: _opcion_de(VAR_PERCENTIL, Percentil),
+        VAR_HORIZONTE: _entero_en(VAR_HORIZONTE, HORIZONTE_RANGO),
+        VAR_PASO: _decimal_en(VAR_PASO, PASO_SUBIDA_RANGO),
+        VAR_MINUTOS: _entero_en(VAR_MINUTOS, MINUTOS_RANGO),
     }
 
 

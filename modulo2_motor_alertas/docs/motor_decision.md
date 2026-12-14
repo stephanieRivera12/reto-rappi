@@ -82,7 +82,7 @@ mm_para_ALTO(z, h)  = max(0, (CORTE    − base(z, h)) ÷ pendiente(z, h))
 mm_para_MEDIO(z, h) = max(0, (objetivo − base(z, h)) ÷ pendiente(z, h))
 ```
 
-Si da 0, la zona ya está saturada sin lluvia a esa hora y cualquier lluvia la pone en ALTO.
+Si da 0, la zona ya está saturada sin lluvia a esa hora y cualquier lluvia la pone en ALTO o CRÍTICO.
 
 ### 5. Earnings recomendado (solo en ALTO y CRÍTICO)
 
@@ -151,7 +151,7 @@ Umbral implícito (fórmula 4), en mm/h para llegar a ALTO:
 | Centro | 0 | 2.95 | 18.74 |
 
 Cómo se lee:
-- **A la hora de la comida** casi todas las zonas ya parten saturadas, así que cualquier lluvia las pone en ALTO.
+- **A la hora de la comida** casi todas las zonas ya parten saturadas, así que cualquier lluvia las pone en ALTO o CRÍTICO.
 - **En la cena** basta con menos de 1 mm/h en Santiago, Carretera Nacional, Santa Catarina, San Nicolás e Independencia; Centro necesita casi 3 mm/h.
 - **Fuera de pico** se necesita lluvia fuerte. En marzo la lluvia máxima fue 10.3 mm/h, así que en varias zonas fuera de pico la alerta no se dispara nunca.
 

@@ -128,11 +128,19 @@ Zonas secundarias a monitorear: Carretera Nacional
 
 ### Cómo decide
 
-- **ALTO**: llueve y el ratio proyectado de la zona llega a 1.8; recomienda cuánto subir el earnings
-  (tope 97 MXN).
+Si llueve, el ratio proyectado de la zona da uno de cuatro niveles (BAJO < MEDIO < ALTO < CRÍTICO):
+
+- **BAJO**: el ratio queda por debajo de 1.51; avisa para vigilar sin subir el pago.
 - **MEDIO**: el ratio queda entre 1.51 y 1.8; avisa para vigilar sin subir el pago.
-- **Sin repetir**: una alerta abierta por zona. Solo hay mensaje al abrir, escalar de MEDIO a ALTO,
-  subir el pago 5 MXN o más, o cerrar una alerta ALTO cuando deja de llover.
+- **ALTO**: el ratio llega a 1.8; recomienda cuánto subir el earnings.
+- **CRÍTICO**: el pago necesario pasa el tope de 97 MXN (ratio ~3.73 o más); recomienda el tope.
+- **Sin repetir**: una alerta abierta por zona. Solo hay mensaje al abrir, escalar a un nivel mayor,
+  subir el pago 5 MXN o más, o cerrar una alerta ALTO o CRÍTICO cuando deja de llover. El nivel y el
+  pago no bajan mientras siga lloviendo.
+
+Cada nivel se activa o desactiva en el `.env` con
+`NIVELES_RIESGO={"BAJO": true, "MEDIO": true, "ALTO": true, "CRITICO": true}` (si falta, los cuatro
+quedan activos). Por ejemplo, con BAJO en `false` las lloviznas no avisan.
 
 Los números salen del Módulo 1; la política (percentil de cobertura, horas de anticipación, paso
 mínimo de subida, frecuencia) se ajusta en el `.env`.

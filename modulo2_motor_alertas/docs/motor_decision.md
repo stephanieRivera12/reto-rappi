@@ -10,10 +10,10 @@ Las tablas que se mencionan están en el [modelo de datos](modelo-de-datos-del-m
 
 | Pregunta | Respuesta |
 |---|---|
-| ¿Qué umbral dispara la alerta? | No hay un solo número de mm/h. Hay alerta **ALTO** cuando llueve y el ratio proyectado de la zona en esa hora llega a **1.8**; **MEDIO** cuando queda entre **1.51 y 1.8**. Los mm/h necesarios cambian por zona y hora: a las 20 h van de **0.7 mm/h** (San Nicolás) a **3.0 mm/h** (Centro); a las 17 h, de **4.5 mm/h** (Santiago) a **18.7 mm/h** (Centro). |
+| ¿Qué umbral dispara la alerta? | No hay un solo número de mm/h. Con lluvia, el ratio proyectado de la zona en esa hora da uno de cuatro niveles: **BAJO** por debajo de **1.51**, **MEDIO** entre **1.51 y 1.8**, **ALTO** desde **1.8** y **CRÍTICO** cuando el pago necesario pasa el tope de 97 MXN (ratio ~3.73 o más). Los mm/h necesarios cambian por zona y hora: a las 20 h van de **0.7 mm/h** (San Nicolás) a **3.0 mm/h** (Centro); a las 17 h, de **4.5 mm/h** (Santiago) a **18.7 mm/h** (Centro). |
 | ¿Con cuánta anticipación? | **1 hora.** El pago extra trae repartidores en la misma hora (+55 %) y casi nada después (+12 %), y la lluvia mueve el ratio sin desfase (0 h). Anticipar 3 h gasta antes de que llueva sin dejar repartidores guardados. |
-| ¿Cuánto subir el earnings? | El pago que, según el efecto medido en P5, trae los repartidores que faltan para bajar el ratio a **1.51**. Ejemplo: ratio 1.9 → **de 55 a 63 MXN**. En marzo la recomendación quedó entre **61 y 97 MXN**, con mediana de **74 MXN**. |
-| ¿Cómo no repetir la alerta? | Una alerta abierta por zona. Solo se manda mensaje cuando la zona **abre**, **sube** el pago 5 MXN o más, **escala** de MEDIO a ALTO o **cierra**. En marzo esto quita los **129** bloques que solo repetían lo ya dicho, y todo sale en **32** de las 720 revisiones horarias. |
+| ¿Cuánto subir el earnings? | El pago que, según el efecto medido en P5, trae los repartidores que faltan para bajar el ratio a **1.51**. Ejemplo: ratio 1.9 → **de 55 a 63 MXN**. En marzo la recomendación en ALTO o CRÍTICO quedó entre **61 y 97 MXN**, con mediana de **74 MXN**. |
+| ¿Cómo no repetir la alerta? | Una alerta abierta por zona. Solo se manda mensaje cuando la zona **abre**, **escala** a un nivel mayor, **sube** el pago 5 MXN o más o **cierra** (si se había subido el pago). En marzo esto quita los **230** bloques que solo repetían lo ya dicho, y todo sale en **44** de las 720 revisiones horarias. |
 
 ---
 
@@ -56,11 +56,22 @@ En las horas de alerta de marzo el ratio real quedó hasta 18.83 % por encima de
 ### 3. Nivel de riesgo
 
 ```
-si mm = 0                         → sin alerta (la saturación sin lluvia la resuelve el earnings fijo, P4)
-si ratio_proyectado ≥ CORTE       → ALTO
-si ratio_proyectado ≥ objetivo    → MEDIO
-si no                             → sin alerta
+si mm = 0                         → sin nivel (la saturación sin lluvia la resuelve el earnings fijo, P4)
+si ratio_proyectado < objetivo    → BAJO
+si ratio_proyectado < CORTE       → MEDIO
+si pago sin tope (fórmula 5) > TOPE → CRITICO
+si no                             → ALTO
 ```
+
+Los niveles tienen orden BAJO < MEDIO < ALTO < CRITICO. CRITICO no usa un ratio nuevo: sale del tope del Módulo 1 (ni el pago más alto observado cubre el hueco). En el código, la base y el `.env` se guarda `CRITICO`; el mensaje dice `CRÍTICO`.
+
+Cada nivel se activa o desactiva en el `.env` con una sola variable JSON:
+
+```
+NIVELES_RIESGO={"BAJO": true, "MEDIO": true, "ALTO": true, "CRITICO": true}
+```
+
+Si falta, los cuatro quedan activos. Un nivel desactivado se trata como "sin nivel" en su rango: no abre ni escala. Por ejemplo, con BAJO en `false` las lloviznas no avisan. Un JSON mal formado, un nivel desconocido o faltante, o un valor que no sea `true`/`false` detiene el arranque con código 2.
 
 ### 4. Umbral de lluvia implícito
 
@@ -73,7 +84,7 @@ mm_para_MEDIO(z, h) = max(0, (objetivo − base(z, h)) ÷ pendiente(z, h))
 
 Si da 0, la zona ya está saturada sin lluvia a esa hora y cualquier lluvia la pone en ALTO.
 
-### 5. Earnings recomendado (solo en ALTO)
+### 5. Earnings recomendado (solo en ALTO y CRÍTICO)
 
 ```
 faltan_pct = 100 × (ratio_proyectado ÷ objetivo − 1)        # repartidores extra que hacen falta
@@ -86,7 +97,7 @@ pago = min(pago, TOPE), redondeado al MXN más cercano (las mitades hacia arriba
 ```
 
 Se interpola entre los tres niveles de pago de P5 en vez de usar una sola pendiente, porque una recta (+2.4 % de repartidores por MXN) sobrestima el nivel alto.
-En MEDIO no se sube el pago: es un aviso para estar atentos.
+En BAJO y MEDIO no se sube el pago: es un aviso para estar atentos.
 
 | Ratio proyectado | Repartidores que faltan | Pago recomendado |
 |---|---|---|
@@ -97,13 +108,15 @@ En MEDIO no se sube el pago: es un aviso para estar atentos.
 | 2.5 | +65 % | 75 MXN |
 | 3.0 | +98 % | 84 MXN |
 | 3.5 | +131 % | 93 MXN |
-| 3.73 o más | +146 % o más | 97 MXN (tope) |
+| 3.73 o más | +146 % o más | 97 MXN (tope): **CRÍTICO** |
+
+La última fila es CRÍTICO: el pago sin tope pasa de 97 MXN y se recomienda el tope.
 
 ### 6. Pago "de" en el mensaje
 
 ```
-de = round(P0) = 55 MXN                  al abrir o al escalar a ALTO
-de = earnings_mxn de la alerta abierta   al subir
+de = round(P0) = 55 MXN                  al abrir, o al escalar desde BAJO o MEDIO
+de = earnings_mxn de la alerta abierta   al subir, o al escalar de ALTO a CRÍTICO
 ```
 
 ---
@@ -112,7 +125,7 @@ de = earnings_mxn de la alerta abierta   al subir
 
 **No es el mismo.** Ni siquiera es un solo número por zona: depende de la hora.
 
-El problema no es la lluvia en sí, sino que el ratio pase de 1.8. Una misma lluvia empuja más a unas zonas que a otras, y una zona a la hora de la cena ya está cerca de saturarse sin lluvia. Por eso el motor no compara mm/h contra un umbral fijo: proyecta el ratio con la función de cada zona (fórmula 1) y lo compara contra 1.8 (ALTO) y 1.51 (MEDIO).
+El problema no es la lluvia en sí, sino que el ratio pase de 1.8. Una misma lluvia empuja más a unas zonas que a otras, y una zona a la hora de la cena ya está cerca de saturarse sin lluvia. Por eso el motor no compara mm/h contra un umbral fijo: proyecta el ratio con la función de cada zona (fórmula 1) y lo compara contra 1.51 (de BAJO a MEDIO) y 1.8 (ALTO); por encima, el tope del pago separa ALTO de CRÍTICO (fórmula 3).
 
 Lo que dice el Módulo 1:
 - **Cada mm/h pesa distinto por zona.** En hora pico, Santiago sube +0.32 de ratio por mm/h, Carretera Nacional +0.20 y Santa Catarina +0.18. Centro sube +0.10 y Cumbres Poniente +0.07. Son las tres zonas que el Módulo 1 marca como más sensibles.
@@ -142,9 +155,9 @@ Cómo se lee:
 - **En la cena** basta con menos de 1 mm/h en Santiago, Carretera Nacional, Santa Catarina, San Nicolás e Independencia; Centro necesita casi 3 mm/h.
 - **Fuera de pico** se necesita lluvia fuerte. En marzo la lluvia máxima fue 10.3 mm/h, así que en varias zonas fuera de pico la alerta no se dispara nunca.
 
-En marzo, de las 616 zona-horas con lluvia, **283** quedaron en ALTO, **63** en MEDIO y **270** sin alerta. Hubo alerta en 10 días.
+En marzo, de las 616 zona-horas con lluvia, **270** quedaron en BAJO, **63** en MEDIO, **275** en ALTO y **8** en CRÍTICO (todas en Santiago, con ratio de 3.85 a 4.97). Hubo alguna alerta en 13 días; ALTO o CRÍTICO, en 10.
 
-**Evidencia de que la regla funciona** (horas con lluvia y pago normal, marzo): de las zona-horas con ratio proyectado de 1.8 o más, saturó el **93 %** (155 zona-horas, 7 días). Entre 1.51 y 1.8 saturó el **30 %** (54, 6 días), lo que justifica un aviso MEDIO sin subir el pago. Por debajo de 1.51 casi no hubo saturación: **0 %** entre 1.2 y 1.51 y **1 %** por debajo de 1.2.
+**Evidencia de que la regla funciona** (horas con lluvia y pago normal, marzo): de las zona-horas con ratio proyectado de 1.8 o más, saturó el **93 %** (155 zona-horas, 7 días). Entre 1.51 y 1.8 saturó el **30 %** (54, 6 días), lo que justifica un aviso MEDIO sin subir el pago. Por debajo de 1.51 casi no hubo saturación: **0 %** entre 1.2 y 1.51 y **1 %** por debajo de 1.2; por eso BAJO solo pide vigilar.
 
 ---
 
@@ -182,12 +195,14 @@ Se apunta a 1.51 y no a 1.8 por el margen de 8 de cada 10 horas (fórmula 2). Si
 
 **Ejemplo del caso:** con ratio proyectado de 1.9 faltan 1.9 ÷ 1.51 − 1 = **+25.4 %** de repartidores. Eso cae entre el pago normal y el recargo: 54.5 + 25.4 ÷ 55.1 × (72.6 − 54.5) = **62.9**, que redondeado da **63 MXN**.
 
-**En marzo**, en las 283 zona-horas en ALTO el pago recomendado fue:
+**En marzo**, en las 283 zona-horas en ALTO o CRÍTICO el pago recomendado fue:
 - mínimo **61 MXN**;
 - cuartil inferior **69**;
 - mediana **74**;
 - cuartil superior **79**;
 - máximo **97 MXN** (el tope).
+
+Por nivel: las 275 en ALTO van de 61 a 97 MXN con mediana 73; las 8 en CRÍTICO quedan todas en el tope de 97.
 
 El tope existe porque 97 MXN fue el pago más alto que se vio en marzo: por encima no hay datos de cuántos repartidores trae.
 
@@ -197,14 +212,18 @@ El tope existe porque 97 MXN fue el pago más alto que se vio en marzo: por enci
 
 El estado vive en la tabla `alertas`, y un índice único parcial impide tener más de una alerta abierta por zona. En cada revisión, para cada zona:
 
+Los niveles tienen orden BAJO < MEDIO < ALTO < CRÍTICO. Solo cuentan los niveles activos (`NIVELES_RIESGO`); si uno intermedio está desactivado, el salto va al siguiente activo.
+
 | Situación | Qué hace | ¿Manda mensaje? |
 |---|---|---|
-| Sin alerta abierta y nivel MEDIO o ALTO | abre la alerta | sí, **abre** |
-| Abierta en MEDIO y ahora ALTO | escala a ALTO y fija el pago | sí, **escala** |
+| Sin alerta abierta y nivel activo | abre la alerta | sí, **abre** |
+| Abierta y el nivel proyectado es mayor (cualquier salto, p. ej. BAJO → ALTO) | escala; en ALTO o CRÍTICO fija el pago | sí, **escala** |
 | Abierta en ALTO y el pago recomendado sube 5 MXN o más | guarda el pago nuevo | sí, **sube** |
-| Abierta y el pago sube menos de 5 MXN, baja o el nivel baja | nada: el pago no baja y ALTO no regresa a MEDIO mientras siga lloviendo | no |
-| Abierta en ALTO y la hora siguiente viene seca | cierra la alerta | sí, **cierra** |
-| Abierta en MEDIO y la hora siguiente viene seca | cierra la alerta | no (nunca se subió el pago) |
+| Abierta y el nivel es igual o menor, o el pago sube menos de 5 MXN | nada: el nivel y el pago no bajan mientras siga lloviendo | no |
+| Abierta en ALTO o CRÍTICO y la hora siguiente viene seca | cierra la alerta y vuelve el pago normal | sí, **cierra** |
+| Abierta en BAJO o MEDIO y la hora siguiente viene seca | cierra la alerta | no (nunca se subió el pago) |
+
+En CRÍTICO el pago ya está en el tope, así que no hay avisos de **sube**.
 
 ¿Por qué 5 MXN (`PASO_SUBIDA_MXN`)? Por la pendiente del recargo, 5 MXN equivalen a unos +15 % de repartidores, menos que el margen de +19 % de la proyección. Cambios menores caen dentro del error y no vale la pena volver a avisar.
 
@@ -216,12 +235,14 @@ Los bloques de una misma revisión se agrupan en **una sola salida**. Si llueve 
 
 | | Bloques por zona |
 |---|---|
-| Sin deduplicar (un bloque por cada zona-hora en MEDIO o ALTO) | 346 |
-| ...de los cuales solo repetían lo ya dicho | 129 |
-| Con el motor | 318 = 140 aperturas + 6 escalamientos + 71 subidas + 101 cierres |
-| Revisiones con alguna salida | 32 de 720 |
+| Sin deduplicar (un bloque por cada zona-hora con nivel) | 616 |
+| ...de los cuales solo repetían lo ya dicho | 230 |
+| Con el motor | 487 = 266 aperturas + 51 escalamientos + 69 subidas + 101 cierres |
+| Revisiones con alguna salida | 44 de 720 |
 
-El motor no manda ningún bloque repetido. Los 101 cierres son información nueva que la versión ingenua no da: le dicen al equipo cuándo puede volver al pago normal.
+Por nivel, las aperturas son 168 en BAJO, 41 en MEDIO y 57 en ALTO; los escalamientos, 4 a MEDIO, 43 a ALTO y 4 a CRÍTICO. El motor no manda ningún bloque repetido. Los 101 cierres (97 desde ALTO y 4 desde CRÍTICO) son información nueva que la versión ingenua no da: le dicen al equipo cuándo puede volver al pago normal. Las alertas en BAJO o MEDIO cierran sin aviso.
+
+BAJO es el nivel que más ruido hace (168 aperturas por lloviznas). Con `NIVELES_RIESGO` y BAJO en `false` esos avisos desaparecen.
 
 ---
 
@@ -249,6 +270,16 @@ Acción recomendada: mantener earnings en 55 MXN y vigilar la próxima hora
 Zonas secundarias a monitorear: Independencia, Centro
 ```
 
+**Abre en BAJO** (llovizna; se redacta como MEDIO):
+
+```
+Zona: Centro
+Precipitación esperada: 0.5 mm/hr en la próxima hora
+Riesgo: BAJO (ratio proyectado ~0.6 basado en histórico)
+Acción recomendada: mantener earnings en 55 MXN y vigilar la próxima hora
+Zonas secundarias a monitorear: ninguna
+```
+
 **Escala a ALTO:**
 
 ```
@@ -269,6 +300,16 @@ Acción recomendada: subir earnings de 74 a 88 MXN en los próximos 30 min
 Zonas secundarias a monitorear: Carretera Nacional
 ```
 
+**Escala a CRÍTICO** (Santiago el 8 de marzo a las 14 h con 8.4 mm/h; el pago queda en el tope):
+
+```
+Zona: Santiago
+Precipitación esperada: 8.4 mm/hr en la próxima hora
+Riesgo: CRÍTICO, antes ALTO (ratio proyectado ~4.6 basado en histórico)
+Acción recomendada: subir earnings de 96 a 97 MXN (tope histórico) en los próximos 30 min
+Zonas secundarias a monitorear: ninguna
+```
+
 **Cierra:**
 
 ```
@@ -284,7 +325,7 @@ Reglas del texto:
 - **Pagos:** en MXN enteros.
 - **Zonas secundarias:** las de `zonas_secundarias` para esa zona que no tengan alerta propia abierta. Si no queda ninguna, se escribe "ninguna". La lista viene del Módulo 1 (P3): hasta 2 zonas, las más cercanas del mismo grupo de sensibilidad y a 20 km o menos. Santa Catarina no tiene ninguna dentro de ese radio.
 - **"En los próximos 30 min":** sale de `MINUTOS_PARA_ACTUAR`.
-- **Vigilar:** en MEDIO la acción dice "vigilar la próxima hora" con horizonte de 1 h y "vigilar las próximas N horas" con horizonte mayor, igual que la línea de precipitación.
+- **Vigilar:** en BAJO y MEDIO la acción dice "vigilar la próxima hora" con horizonte de 1 h y "vigilar las próximas N horas" con horizonte mayor, igual que la línea de precipitación.
 - **Cierre:** el bloque de cierre no lleva línea de zonas secundarias.
 - **Entrega:** los grupos pendientes se emiten en orden de revisión y la entrega se detiene en el primer fallo; el resto espera a la siguiente ejecución.
 

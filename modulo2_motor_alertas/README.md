@@ -22,9 +22,23 @@ cp modulo2_motor_alertas/.env.example modulo2_motor_alertas/.env   # ajusta lo q
 | Rutas (dentro del repo) | `RUTA_BD`, `RUTA_BD_REPETICION`, `RUTA_LOG`, `RUTA_LOG_REPETICION`, `RUTA_PARAMETROS_MODULO1`, `RAPPI_EXCEL` |
 | Open-Meteo | `OPEN_METEO_URL` (https; http solo a localhost), `ZONA_HORARIA` (solo `America/Monterrey`), `TIEMPO_ESPERA_S`, `REINTENTOS` |
 | Operación | `MODO` (`vivo` o `repeticion`), `FECHA_REPETICION`, `FRECUENCIA_MIN`, `NIVEL_LOG` |
-| Política | `PERCENTIL_COBERTURA` (p80 o p90), `HORIZONTE_H` (1 a 3), `PASO_SUBIDA_MXN`, `MINUTOS_PARA_ACTUAR` |
+| Política | `PERCENTIL_COBERTURA` (p80 o p90), `HORIZONTE_H` (1 a 3), `PASO_SUBIDA_MXN`, `MINUTOS_PARA_ACTUAR`, `NIVELES_RIESGO` (opcional) |
 
 Una variable ausente o fuera de rango detiene el arranque con un mensaje de una línea que la nombra.
+
+## Cómo decide
+
+Si llueve, el ratio proyectado de cada zona da un nivel: **BAJO** (por debajo de 1.51), **MEDIO**
+(entre 1.51 y 1.8), **ALTO** (desde 1.8; sube el earnings) o **CRÍTICO** (el pago necesario pasa el
+tope de 97 MXN; recomienda el tope). BAJO y MEDIO solo piden vigilar. Cada zona tiene a lo más una
+alerta abierta, que avisa al abrir, al escalar a un nivel mayor, al subir el pago 5 MXN o más y al
+cerrar si se había subido el pago. Detalle y fórmulas en [`motor_decision.md`](docs/motor_decision.md).
+
+`NIVELES_RIESGO` activa o desactiva cada nivel con un JSON:
+`NIVELES_RIESGO='{"BAJO": true, "MEDIO": true, "ALTO": true, "CRITICO": true}'`. Si falta, los
+cuatro quedan activos. Un nivel desactivado no abre ni escala; con un intermedio desactivado, el
+salto va al siguiente activo. Un JSON mal formado, un nivel desconocido o faltante, o un valor que no
+sea `true`/`false` sale con código 2.
 
 ## Comandos
 
@@ -68,7 +82,7 @@ MODO=repeticion FECHA_REPETICION=2024-03-12T19 \
 ```
 
 Muestra los bloques con el formato del caso (zona, precipitación, riesgo, acción recomendada y
-zonas secundarias).
+zonas secundarias). Con `FECHA_REPETICION=2024-03-12T15` se ven avisos BAJO por llovizna.
 Si la base de repetición ya pasó por esa hora (por ejemplo, después de `repetir`), responde
 `Sin avisos para las 19h`; bórrala antes con `rm -f modulo2_motor_alertas/datos/repeticion.db*`.
 
@@ -95,7 +109,7 @@ En `docs/`:
 - [`motor_decision.md`](docs/motor_decision.md): reglas del motor y forma del mensaje.
 - [Arquitectura](docs/modelo-alertas-puertos-adaptadores-y-outbox-light.svg): puertos, adaptadores y outbox.
 - [Secuencia](docs/modelo-secuencia.svg): arranque, revisión y despacho de avisos.
-- [Modelo de datos](docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg): las 6 tablas de SQLite (fuente: `modelo-datos.archify.json`). La migración 002 añade `reservas_envio`, con la que cada proceso reserva los avisos que va a enviar.
+- [Modelo de datos](docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg): las 6 tablas de SQLite (fuente: `modelo-datos.archify.json`). La migración 002 añade `reservas_envio`, con la que cada proceso reserva los avisos que va a enviar; la 003 amplía `alertas.nivel` a BAJO, MEDIO, ALTO y CRITICO (una base vieja se migra sola al arrancar).
 
 ## Limitaciones
 

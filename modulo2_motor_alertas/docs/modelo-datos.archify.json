@@ -37,7 +37,7 @@
           "mensajes",
           "zonas_secundarias"
         ],
-        "note": "Una alerta abierta por zona; un mensaje solo cuando abre, sube 5 MXN o más, escala a ALTO o cierra."
+        "note": "Una alerta abierta por zona; un mensaje solo cuando abre, escala a un nivel mayor, sube 5 MXN o más o cierra desde ALTO o CRITICO."
       }
     ]
   },
@@ -362,7 +362,7 @@
       "title": "Fórmulas con estos datos",
       "items": [
         "Ratio proyectado = ratio_base (zona, hora) + pendiente × mm/h; la pendiente es la de pico si es_pico = 1 en esa fila de base_ratio.",
-        "ALTO si llueve y el ratio ≥ corte_saturacion (1.8); MEDIO si llueve y queda entre el objetivo (1.51) y 1.8.",
+        "Con lluvia: BAJO si el ratio < objetivo (1.51); MEDIO hasta corte_saturacion (1.8); ALTO desde 1.8; CRITICO si el pago necesario pasa pago_tope_mxn (ratio ~3.73 o más).",
         "Objetivo = corte_saturacion ÷ (1 + variación del percentil elegido); el pago interpola entre normal (0 %), recargo y alto, con tope en pago_tope_mxn."
       ]
     },
@@ -371,7 +371,7 @@
       "title": "Reglas que la base hace cumplir",
       "items": [
         "Índice único parcial: una sola alerta con estado = 'abierta' por zona_id.",
-        "nivel ∈ {MEDIO, ALTO}; estado ∈ {abierta, cerrada}; tipo ∈ {abre, sube, escala, cierra}.",
+        "nivel ∈ {BAJO, MEDIO, ALTO, CRITICO} (migración 003); estado ∈ {abierta, cerrada}; tipo ∈ {abre, sube, escala, cierra}. El nivel y earnings_mxn no bajan mientras la alerta sigue abierta.",
         "base_ratio: 14 zonas × 24 horas = 336 filas, sale de base_por_hora y horas_pico del Módulo 1; es_pico ∈ {0, 1}; cerrada_en es nulo mientras la alerta sigue abierta.",
         "parametros_modulo1 tiene una sola fila (id = 1); la recarga la reemplaza junto con zonas y base_ratio."
       ]
@@ -380,7 +380,7 @@
       "dot": "emerald",
       "title": "Lo que no es tabla",
       "items": [
-        "En .env: PERCENTIL_COBERTURA (p80 o p90), PASO_SUBIDA_MXN, HORIZONTE_H, rutas, URL de Open-Meteo y secretos.",
+        "En .env: PERCENTIL_COBERTURA (p80 o p90), PASO_SUBIDA_MXN, HORIZONTE_H, NIVELES_RIESGO (qué niveles están activos), rutas, URL de Open-Meteo y secretos.",
         "La lluvia del modo repetición se lee del Excel de marzo.",
         "Zonas secundarias del mensaje: las de zonas_secundarias de la zona que no tienen su propia alerta abierta."
       ]

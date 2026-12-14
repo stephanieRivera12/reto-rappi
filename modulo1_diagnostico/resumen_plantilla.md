@@ -10,7 +10,7 @@
 **Lluvia:** {P2.veredicto} que la precipitación mueve el ratio{P2.frase_escalera}: {P2.efecto_lluvia.ligera:+.2f} con lluvia ligera (IC {P2.efecto_lluvia.ligera|ic:+.2f}), {P2.efecto_lluvia.moderada:+.2f} con moderada (IC {P2.efecto_lluvia.moderada|ic:+.2f}) y {P2.efecto_lluvia.fuerte:+.2f} con fuerte (IC {P2.efecto_lluvia.fuerte|ic:+.2f}). {P2.frase_mecanismo} {P2.lectura_desfase} Desfase recomendado: {P2.desfase_recomendado_h} h.
 ![](figuras/p2_1_dosis_respuesta.png)
 
-**Zonas:** {P3.veredicto_desigual} que las zonas no responden igual a la lluvia: {P3.zonas_sensibles} son las más sensibles frente al resto y {P3.veredicto_atributos} que son de elevación o acceso por carretera. Con lluvia moderada o fuerte el ratio de la ciudad sube {P3.ciudad.aumento:+.2f}; los repartidores de esas zonas cambian {P3.cambio_repartidores_pct_sensibles:+.0f} % frente a {P3.cambio_repartidores_pct_resto:+.0f} % en el resto ({P3.por_que.nota_ic}). Umbral de quiebre estimable en {P3.n_umbral_estimable} de {E0.zonas} zonas.
+**Zonas:** {P3.veredicto_desigual} que las zonas no responden igual a la lluvia: {P3.zonas_sensibles} son las más sensibles frente al resto y {P3.veredicto_atributos} que son de elevación o acceso por carretera. Con lluvia moderada o fuerte el ratio de la ciudad sube {P3.ciudad.aumento:+.2f}; los repartidores de esas zonas cambian {P3.cambio_repartidores_pct_sensibles:+.0f} % frente a {P3.cambio_repartidores_pct_resto:+.0f} % en el resto ({P3.por_que.nota_ic}). En hora pico basta {P3.lluvia_satura_pico.minimo:.2f}–{P3.lluvia_satura_pico.maximo:.2f} mm/h para saturar.
 ![](figuras/p3_sensibilidad_zonas.png)
 
 **Earnings:** {P4.frase_veredicto}: {P4.mxn_ineficiente:,.0f} de {P4.mxn_extra_total:,.0f} MXN de pago extra ({P4.pct_ineficiente:.0%}) fueron ineficientes, el {P4.pct_ineficiente_alto:.0%} de nivel alto; además {P4.zh_subinversion} zona-horas saturadas sin pago extra, el {P4.pct_subinversion_en_pico:.0%} en hora pico. De los patrones, solo hay indicio de {P4.patrones_con_indicio}.
@@ -24,4 +24,4 @@
 - Sin IC con menos de {cfg.min_dias_ic} días o {cfg.min_filas_celda_p5} filas en pago: es tendencia.
 - Hay {E0.zonas} zonas: la coherencia con los atributos no es prueba. El pago se fija mirando la demanda: su efecto no se puede leer como causal.
 
-**Valores para el módulo siguiente** (`{cierre.archivo_json}`): cortes, rango normal, {E0.n_niveles} niveles de pago, horas pico, efectos de lluvia y pago, umbral por {P3.tipo_umbral} y {P3.n_celdas_ratio_esperado:,} ratios esperados por zona, hora y tramo.
+**Valores para el módulo siguiente** (`{cierre.archivo_json}`): cortes, rango normal, {E0.n_niveles} niveles de pago, horas pico, efectos de lluvia y pago, función del ratio y {P3.n_celdas_ratio_esperado:,} ratios esperados por zona, hora y tramo.

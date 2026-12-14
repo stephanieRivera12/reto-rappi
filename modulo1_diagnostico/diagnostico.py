@@ -85,13 +85,26 @@ DESPL_ROTULO_UMBRAL_P2 = (8, 0)            # P2: separación (puntos) del rótul
 DESPL_ROTULO_CERO_P2 = (8, -4)             # P2: ídem para el rótulo de la línea de 0
 MIN_FILAS_CELDA_BASE = 5                   # P3: mínimo de filas de la celda base (zona-hora en seco con pago normal) del ratio esperado
 NIVEL_FUNCION_RATIO_P3 = "Normal"            # P3: la función del ratio (base por hora, pendiente, umbral) se ajusta solo con este nivel de pago, como el ratio esperado
-FORMULA_QUIEBRE_P3 = "ratio ~ PRECIPITATION_MM + C(HOUR)"   # P3: ajuste de la base por hora y la pendiente por mm/h
+COLUMNA_PICO_P3 = "pico_zona"              # P3: 1 si la hora es una de las horas pico de la zona (sus N_HORAS_PICO_ZONA con más pedidos en seco)
+TERMINO_LLUVIA_P3 = "PRECIPITATION_MM"     # P3: coeficiente de la lluvia = pendiente fuera de hora pico
+TERMINO_LLUVIA_PICO_P3 = f"PRECIPITATION_MM:{COLUMNA_PICO_P3}"   # P3: lo que la lluvia suma de más en hora pico
+FORMULA_QUIEBRE_P3 = f"ratio ~ {TERMINO_LLUVIA_P3} + {TERMINO_LLUVIA_PICO_P3} + C(HOUR)"   # P3: base por hora y pendientes por mm/h en hora pico y fuera de ella
 RADIO_TIERRA_KM = 6371.0                   # P3: radio medio de la Tierra para la distancia haversine entre centroides de zona
 LIMITES_X_P3 = (0.8, 2.6)                  # P3: eje del ratio de la figura de sensibilidad (si un ratio cae fuera, el script se detiene)
 X_TEXTO_P3 = 2.82                          # P3: posición x (datos) de la columna derecha del aumento
 DESPL_COLUMNA_P3 = 0.12                    # P3: separación de la segunda columna derecha (diferencia frente al resto)
 MARGENES_FIG_P3 = {"left": 0.17, "right": 0.72, "top": 0.86, "bottom": 0.14}   # P3: deja sitio a las columnas de la derecha
-TITULO_PAD_P3 = 22                         # P3: separación del subtítulo de la figura «por qué» respecto del eje
+TITULO_PAD_P3 = 22                         # P3: separación del subtítulo de las figuras «por qué» y «pico» respecto del eje
+DESPL_PUNTOS_PICO_P3 = 0.13                # P3 (pico): separación vertical de los dos puntos de una zona (fuera de pico abajo, pico arriba)
+X_TEXTO_PICO_P3 = 1.03                     # P3 (pico): posición x (fracción del eje) de la columna «lluvia que satura»
+MARGEN_X_PICO_P3 = 0.02                    # P3 (pico): margen del eje horizontal alrededor de los IC
+YA_SATURADA_P3 = "ya satura sin lluvia"    # P3 (pico): rótulo de la zona cuya hora pico pasa el corte en seco
+PERCENTILES_VARIACION_P3 = {"p80": 80, "p90": 90}   # P3: percentiles de la variación de la proyección que pasan al módulo siguiente
+ANCHO_BIN_VARIACION_P3 = 5.0               # P3 (variación): ancho en puntos porcentuales de cada barra del histograma
+ALTURA_IC_VARIACION_P3 = {"p80": 1.5, "p90": 1.23}   # P3 (variación): altura del IC de cada percentil, en múltiplos de la barra más alta
+TECHO_Y_VARIACION_P3 = 1.75                # P3 (variación): techo del eje vertical, en múltiplos de la barra más alta
+SEPARACION_TEXTO_VARIACION_P3 = 2.0        # P3 (variación): separación (puntos porcentuales) del rótulo respecto del extremo del IC
+TOPE_EJES_VARIACION_P3 = 0.8               # P3 (variación): borde superior del eje (fracción de la figura): deja sitio al título y al subtítulo
 MIN_DIAS_PATRON_P4 = 2                     # P4: un patrón necesita repetirse en al menos estos días para llamarse indicio
 VENTANA_INERCIA_DIAS_P4 = 3                # P4: inercia = día seco con MXN ineficiente y lluvia en alguno de estos días previos
 DIAS_FIJOS_P4 = (1, 15, 30)                # P4: días del mes del calendario fijo (inicio de mes y quincenas)
@@ -290,6 +303,21 @@ def estimacion_media(df, col):
                       n=int(len(validos)), dias=int(validos.DATE.nunique()))
 
 
+def estimacion_percentil(df, col, percentil):
+    """Percentil de `col` con IC remuestreando días completos (None con menos de MIN_DIAS_IC días), n y días."""
+    validos = df.dropna(subset=[col])
+    valor = float(np.percentile(validos[col], percentil))
+    por_dia = [g.to_numpy() for _, g in validos.groupby("DATE")[col]]
+    if len(por_dia) < MIN_DIAS_IC:
+        return Estimacion(valor, None, None, n=int(len(validos)), dias=len(por_dia))
+    rng = np.random.default_rng(SEMILLA)
+    idx = rng.integers(0, len(por_dia), (N_BOOTSTRAP, len(por_dia)))
+    remuestras = [np.percentile(np.concatenate([por_dia[i] for i in fila]), percentil) for fila in idx]
+    colas = 100 * (1 - NIVEL_IC) / 2
+    inferior, superior = np.percentile(remuestras, [colas, 100 - colas])
+    return Estimacion(valor, float(inferior), float(superior), n=int(len(validos)), dias=len(por_dia))
+
+
 def ols_agrupada(formula, df):
     """OLS con errores agrupados por fecha, sobre las filas sin NaN de la fórmula."""
     modelo = smf.ols(formula, data=df)
@@ -365,6 +393,7 @@ def registrar_configuracion():
     registrar("cfg.margen_pico_ha", MARGEN_PICO_HA)
     registrar("cfg.k_desfase_max", K_DESFASE_MAX)
     registrar("cfg.min_filas_celda_base", MIN_FILAS_CELDA_BASE)
+    registrar("cfg.percentiles_variacion", tuple(PERCENTILES_VARIACION_P3.values()))
     registrar("cfg.min_dias_patron", MIN_DIAS_PATRON_P4)
     registrar("cfg.ventana_inercia_dias", VENTANA_INERCIA_DIAS_P4)
     registrar("cfg.dias_fijos", DIAS_FIJOS_P4)
@@ -1321,54 +1350,102 @@ def p3():
         registrar("P3.lectura_por_que", "Sin un grupo más sensible no hay un lado que lo separe del resto.")
         registrar("P3.titulo_por_que", "P3: sin zonas más sensibles, ningún lado separa a unas zonas de otras")
 
-    # Umbral de quiebre: ratio ~ mm/h + hora, solo con horas de pago normal (como el ratio esperado), errores agrupados por fecha; base por hora y pendiente; umbral = mm/h en que la base de las horas pico de la zona llega al corte
+    # Umbral de quiebre: ratio ~ mm/h + mm/h × hora pico + hora, solo con horas de pago normal (como el ratio esperado), errores agrupados
+    # por fecha. Da la base por hora y dos pendientes (fuera de hora pico y en hora pico); umbral = mm/h en que la base de las horas pico
+    # de la zona llega al corte con la pendiente de hora pico
     MAXIMO_MM_H = float(d.PRECIPITATION_MM.max())
     registrar("P3.max_mm_h", MAXIMO_MM_H)
     Z_IC = float(stats.norm.ppf(1 - (1 - NIVEL_IC) / 2))
-    MOTIVO_PENDIENTE = "la pendiente no tiene el IC por encima de 0"
-    MOTIVO_RANGO = "el umbral o su IC quedan fuera de la lluvia observada"
+    MOTIVO_PENDIENTE = "la pendiente de hora pico no tiene el IC por encima de 0"
+    MOTIVO_YA_SATURADA = "en hora pico ya pasa el corte sin lluvia"
+    MOTIVO_CERCA_CORTE = "en hora pico ya está tan cerca del corte sin lluvia que el IC del umbral baja de 0 (cualquier llovizna la satura)"
+    MOTIVO_MAS_LLUVIA = "el umbral o su IC pasan de la lluvia máxima observada"
     MOTIVO_HORAS = "faltan horas del día en la zona"
+    SIN_QUIEBRE = {"base": None, "horas_pico": None, "pendiente_pico": None, "pendiente_fuera_pico": None,
+                   "diferencia_pico": None, "lluvia_satura_pico": None, "umbral": None}
 
 
     def umbral_quiebre(filas):
-        """Ajusta ratio ~ mm/h + hora y devuelve la base por hora, la pendiente, el umbral (o None si no es estimable) y el motivo."""
+        """Ajusta ratio ~ mm/h + mm/h × pico + hora y devuelve la base por hora, las horas pico, las pendientes en hora pico y fuera
+        de ella, su diferencia, la lluvia que satura en hora pico (estimación puntual), el umbral (o None si no es estimable) y el motivo."""
         usadas = filas.dropna(subset=["ratio"])
         if set(usadas.HOUR) != set(range(24)):
-            return {"base": None, "pendiente": None, "umbral": None, "motivo": MOTIVO_HORAS}
+            return {**SIN_QUIEBRE, "motivo": MOTIVO_HORAS}
+        horas_pico = tuple(sorted(int(h) for h in usadas[usadas.tramo == "Seco"].groupby("HOUR").ORDERS.mean().nlargest(N_HORAS_PICO_ZONA).index))
+        usadas = usadas.assign(**{COLUMNA_PICO_P3: usadas.HOUR.isin(horas_pico).astype(int)})
         modelo = ols_agrupada(FORMULA_QUIEBRE_P3, usadas)
         p = modelo.params
         base = {h: float(p["Intercept"] + p.get(f"C(HOUR)[T.{h}]", 0.0)) for h in range(24)}
-        pendiente = estimacion_lineal(modelo, {"PRECIPITATION_MM": 1.0}, usadas)
-        if pendiente.ic_inferior is None or pendiente.ic_inferior <= 0:
-            return {"base": base, "pendiente": pendiente, "umbral": None, "motivo": MOTIVO_PENDIENTE}
-        pico = usadas[usadas.tramo == "Seco"].groupby("HOUR").ORDERS.mean().nlargest(N_HORAS_PICO_ZONA).index
+        fuera = estimacion_lineal(modelo, {TERMINO_LLUVIA_P3: 1.0}, usadas)
+        pico = estimacion_lineal(modelo, {TERMINO_LLUVIA_P3: 1.0, TERMINO_LLUVIA_PICO_P3: 1.0}, usadas)
+        diferencia = estimacion_lineal(modelo, {TERMINO_LLUVIA_PICO_P3: 1.0}, usadas)
         pesos = pd.Series(0.0, index=p.index)
         pesos["Intercept"] = 1.0
-        for h in pico:
+        for h in horas_pico:
             if f"C(HOUR)[T.{h}]" in pesos.index:
-                pesos[f"C(HOUR)[T.{h}]"] += 1 / len(pico)
+                pesos[f"C(HOUR)[T.{h}]"] += 1 / len(horas_pico)
         brecha = CORTE_SATURACION - float(pesos @ p)
-        umbral = brecha / float(p["PRECIPITATION_MM"])
-        gradiente = -pesos / float(p["PRECIPITATION_MM"])                          # método delta: ∂u/∂(base) y ∂u/∂(pendiente)
-        gradiente["PRECIPITATION_MM"] = -brecha / float(p["PRECIPITATION_MM"]) ** 2
+        salida = {"base": base, "horas_pico": horas_pico, "pendiente_pico": pico, "pendiente_fuera_pico": fuera,
+                  "diferencia_pico": diferencia, "lluvia_satura_pico": float(brecha / pico.valor) if pico.valor > 0 else None, "umbral": None}
+        if pico.ic_inferior is None or pico.ic_inferior <= 0:
+            return {**salida, "motivo": MOTIVO_PENDIENTE}
+        umbral = brecha / pico.valor
+        gradiente = -pesos / pico.valor                                            # método delta: ∂u/∂(base) y ∂u/∂(pendiente de pico)
+        gradiente[TERMINO_LLUVIA_P3] = gradiente[TERMINO_LLUVIA_PICO_P3] = -brecha / pico.valor ** 2
         covarianza = modelo.cov_params()
         g = gradiente.reindex(covarianza.index).to_numpy()
         error = float(np.sqrt(g @ covarianza.to_numpy() @ g))
         inferior, superior = umbral - Z_IC * error, umbral + Z_IC * error
-        if inferior < 0 or superior > MAXIMO_MM_H:
-            return {"base": base, "pendiente": pendiente, "umbral": None, "motivo": MOTIVO_RANGO}
-        return {"base": base, "pendiente": pendiente, "motivo": None,
-                "umbral": Estimacion(float(umbral), float(inferior), float(superior), n=pendiente.n, dias=pendiente.dias, significativo=None)}
+        if brecha <= 0:
+            return {**salida, "motivo": MOTIVO_YA_SATURADA}
+        if inferior < 0:
+            return {**salida, "motivo": MOTIVO_CERCA_CORTE}
+        if superior > MAXIMO_MM_H:
+            return {**salida, "motivo": MOTIVO_MAS_LLUVIA}
+        return {**salida, "motivo": None,
+                "umbral": Estimacion(float(umbral), float(inferior), float(superior), n=pico.n, dias=pico.dias, significativo=None)}
 
 
     quiebres = {zona: umbral_quiebre(filas) for zona, filas in d[d.nivel == NIVEL_FUNCION_RATIO_P3].groupby("ZONE")}
     for zona, q in quiebres.items():
         registrar(f"P3.base_por_hora.{zona}", q["base"])
-        registrar(f"P3.pendiente_mm_h.{zona}", q["pendiente"])
+        registrar(f"P3.horas_pico.{zona}", q["horas_pico"])
+        registrar(f"P3.pendiente_pico_mm_h.{zona}", q["pendiente_pico"])
+        registrar(f"P3.pendiente_fuera_pico_mm_h.{zona}", q["pendiente_fuera_pico"])
+        registrar(f"P3.diferencia_pico_mm_h.{zona}", q["diferencia_pico"])
+        registrar(f"P3.lluvia_satura_pico.{zona}", q["lluvia_satura_pico"])
         registrar(f"P3.umbral_mm_h.{zona}", q["umbral"])
     sin_umbral = tuple(z for z in ZONAS_P3 if quiebres[z]["umbral"] is None)
     registrar("P3.zonas_sin_umbral", sin_umbral)
     registrar("P3.n_umbral_estimable", len(ZONAS_P3) - len(sin_umbral))
+
+    # Lluvia en hora pico frente a fuera de ella: en qué zonas la diferencia de pendientes tiene el IC entero por encima (o por debajo) de 0
+    con_pendientes = [z for z in ZONAS_P3 if quiebres[z]["diferencia_pico"] is not None]
+    pega_mas_pico = tuple(z for z in con_pendientes if (quiebres[z]["diferencia_pico"].ic_inferior or 0) > 0)
+    pega_mas_fuera = tuple(z for z in con_pendientes if quiebres[z]["diferencia_pico"].ic_superior is not None
+                           and quiebres[z]["diferencia_pico"].ic_superior < 0)
+    registrar("P3.zonas_pega_mas_en_pico", pega_mas_pico)
+    registrar("P3.n_pega_mas_en_pico", len(pega_mas_pico))
+    registrar("P3.zonas_pega_mas_fuera_pico", pega_mas_fuera)
+    registrar("P3.n_pega_mas_fuera_pico", len(pega_mas_fuera))
+    registrar("P3.mediana_pendiente_pico", float(np.median([quiebres[z]["pendiente_pico"].valor for z in con_pendientes])))
+    registrar("P3.mediana_pendiente_fuera_pico", float(np.median([quiebres[z]["pendiente_fuera_pico"].valor for z in con_pendientes])))
+    lluvia_satura = {z: quiebres[z]["lluvia_satura_pico"] for z in con_pendientes if quiebres[z]["lluvia_satura_pico"] is not None}
+    ya_saturadas = tuple(z for z, v in lluvia_satura.items() if v <= 0)
+    por_saturar = {z: v for z, v in lluvia_satura.items() if v > 0}
+    registrar("P3.zonas_ya_saturadas_pico", ya_saturadas)
+    registrar("P3.lluvia_satura_pico.minimo", min(por_saturar.values()))
+    registrar("P3.lluvia_satura_pico.zona_minimo", min(por_saturar, key=por_saturar.get))
+    registrar("P3.lluvia_satura_pico.maximo", max(por_saturar.values()))
+    registrar("P3.lluvia_satura_pico.zona_maximo", max(por_saturar, key=por_saturar.get))
+    if pega_mas_fuera:
+        lectura_pico = (f"En {_lista_en_texto(pega_mas_fuera, '')} la lluvia sube más el ratio fuera de hora pico; en el resto no hay una "
+                        "diferencia clara en ese sentido.")
+    else:
+        lectura_pico = "En ninguna zona la lluvia sube más el ratio fuera de hora pico que en ella."
+    registrar("P3.lectura_pico", lectura_pico)
+    registrar("P3.lectura_ya_saturadas", (
+        f" {_lista_en_texto(ya_saturadas, '')} ya pasa{'n' if len(ya_saturadas) > 1 else ''} el corte en hora pico sin lluvia." if ya_saturadas else ""))
 
     # Umbral con todas las zonas juntas
     quiebre_unico = umbral_quiebre(d[d.nivel == NIVEL_FUNCION_RATIO_P3])
@@ -1384,24 +1461,37 @@ def p3():
     motivos = pd.Series({z: quiebres[z]["motivo"] for z in sin_umbral}, dtype=object).value_counts()
     registrar("P3.detalle_motivos", (
         "; ".join(f"{n} {'zona' if n == 1 else 'zonas'}: {motivo}" for motivo, n in motivos.items()) + "." if len(motivos) else "Todas las zonas lo tienen estimable."))
+    # El umbral resume solo la hora pico; para cualquier hora el módulo siguiente proyecta con la función de la zona
+    PROYECCION = ("Para cualquier hora, el módulo siguiente proyecta el ratio con la función de la zona: la base de esa hora más la "
+                  "pendiente de hora pico o la de fuera de hora pico por los mm/h pronosticados.")
     if tipo_umbral == "por_zona":
-        lectura_umbral = "El módulo siguiente usa un umbral por zona."
+        lectura_umbral = f"El umbral por zona resume la hora pico. {PROYECCION}"
     elif tipo_umbral == "unico":
         unico = hallazgos["P3.umbral_unico_mm_h"]
         lectura_umbral = (f"Ninguna zona sale más sensible y el umbral con todas las zonas es estimable: un umbral único de {unico.valor:.1f} mm/h "
-                          f"(IC {unico.ic_inferior:.1f} a {unico.ic_superior:.1f}) para todas.")
+                          f"(IC {unico.ic_inferior:.1f} a {unico.ic_superior:.1f}) para la hora pico. {PROYECCION}")
     else:
-        lectura_umbral = ("El umbral por zona no es estimable en todas, así que el módulo siguiente usa el grupo de sensibilidad "
-                          "(más sensible o como el resto) en vez de un umbral por zona.")
+        lectura_umbral = (f"Que el umbral no sea estimable no quiere decir que no llueva: la lluvia es la misma en todas las zonas, pero en hora "
+                          f"pico casi todas arrancan al borde del corte. {PROYECCION}")
     registrar("P3.lectura_umbral", lectura_umbral)
-    def _de(estimacion, campo):
-        return None if estimacion is None else getattr(estimacion, campo)
 
-
-    tabla_umbral = pd.DataFrame({z: {"pendiente": _de(q["pendiente"], "valor"), "IC inf.": _de(q["pendiente"], "ic_inferior"),
-                                     "IC sup.": _de(q["pendiente"], "ic_superior"), "umbral (mm/h)": _de(q["umbral"], "valor"),
-                                     "IC umbral inf.": _de(q["umbral"], "ic_inferior"), "IC umbral sup.": _de(q["umbral"], "ic_superior"),
-                                     "motivo": q["motivo"]} for z, q in quiebres.items()}).T
+    # Variación de la proyección: cuánto se aparta el ratio real del que proyecta la función de su zona (base de la hora más la pendiente
+    # de esa hora por los mm/h), en % del proyectado, en situación de alerta: llueve y la proyección llega al corte. Solo pago normal, como
+    # la función. El módulo siguiente apunta a corte ÷ (1 + variación) para que la zona quede bajo el corte con esa confianza
+    con_funcion = d[(d.nivel == NIVEL_FUNCION_RATIO_P3) & d.ZONE.isin(con_pendientes)].dropna(subset=["ratio"])
+    pendiente_hora = [quiebres[z]["pendiente_pico" if h in quiebres[z]["horas_pico"] else "pendiente_fuera_pico"].valor
+                      for z, h in zip(con_funcion.ZONE, con_funcion.HOUR)]
+    base_hora = [quiebres[z]["base"][int(h)] for z, h in zip(con_funcion.ZONE, con_funcion.HOUR)]
+    con_funcion = con_funcion.assign(proyectado=np.array(base_hora) + np.array(pendiente_hora) * con_funcion.PRECIPITATION_MM)
+    con_funcion = con_funcion.assign(variacion=PORCENTAJE * (con_funcion.ratio / con_funcion.proyectado - 1))
+    en_alerta = con_funcion[(con_funcion.PRECIPITATION_MM > 0) & (con_funcion.proyectado >= CORTE_SATURACION)]
+    registrar("P3.alerta.n", int(len(en_alerta)))
+    registrar("P3.alerta.dias", int(en_alerta.DATE.nunique()))
+    registrar("P3.alerta.mediana_variacion_pct", float(en_alerta.variacion.median()))
+    for etiqueta, percentil in PERCENTILES_VARIACION_P3.items():
+        variacion = registrar(f"P3.variacion_proyeccion_pct.{etiqueta}", estimacion_percentil(en_alerta, "variacion", percentil))
+        registrar(f"P3.de_cada_diez.{etiqueta}", percentil // 10)
+        registrar(f"P3.objetivo_ratio.{etiqueta}", CORTE_SATURACION / (1 + variacion.valor / PORCENTAJE))
 
     # Ratio esperado por zona, hora y tramo: mediana en seco con pago normal de la zona-hora + efecto de la lluvia del tramo
     # (+ diferencia frente al resto si la zona es más sensible y el tramo es moderada o fuerte)
@@ -1539,6 +1629,93 @@ def p3():
               loc="upper center", bbox_to_anchor=(0.4, -0.09), ncol=2)
     figura("p3_por_que_zonas", pd.DataFrame(filas_pq), fig)
 
+    # Figura 3 · lluvia en hora pico frente a fuera de ella: dos pendientes por zona con su IC y, a la derecha, la lluvia que satura en hora pico
+    en_pico_zona = pd.Series(False, index=d.index)
+    for zona in con_pendientes:
+        en_pico_zona |= (d.ZONE == zona) & d.HOUR.isin(quiebres[zona]["horas_pico"])
+    registrar("P3.dias_lluvia_pico", int(d[en_pico_zona & (d.nivel == NIVEL_FUNCION_RATIO_P3) & (d.PRECIPITATION_MM > 0)].DATE.nunique()))
+    registrar("P3.horas_pico_texto", _lista_en_texto(sorted({h for z in con_pendientes for h in quiebres[z]["horas_pico"]}), "d"))
+    filas_pico = []
+    for zona in con_pendientes:
+        q = quiebres[zona]
+        filas_pico.append({"zona": zona, "fuera": q["pendiente_fuera_pico"].valor, "fuera_inferior": q["pendiente_fuera_pico"].ic_inferior,
+                           "fuera_superior": q["pendiente_fuera_pico"].ic_superior, "pico": q["pendiente_pico"].valor,
+                           "pico_inferior": q["pendiente_pico"].ic_inferior, "pico_superior": q["pendiente_pico"].ic_superior,
+                           "pega_mas_pico": zona in pega_mas_pico, "lluvia_satura_pico": q["lluvia_satura_pico"]})
+    datos_pico = pd.DataFrame(filas_pico).sort_values("pico", kind="stable").reset_index(drop=True)   # y = 0 abajo: la que menos sube en pico
+    datos_pico.insert(0, "y", range(len(datos_pico)))
+    datos_pico["texto_satura"] = [YA_SATURADA_P3 if v is None or v <= 0 else f"{formatear(v, '.2f')} mm/h" for v in datos_pico.lluvia_satura_pico]
+
+    fig, ax = plt.subplots(figsize=(10.5, 7.2))
+    for f in datos_pico.itertuples():
+        ax.plot([f.fuera, f.pico], [f.y, f.y], color=C_UNION_P3, lw=2, zorder=1)
+        for valor, inferior, superior, color, desplazamiento in ((f.fuera, f.fuera_inferior, f.fuera_superior, C_TRAMO["Seco"], -DESPL_PUNTOS_PICO_P3),
+                                                                 (f.pico, f.pico_inferior, f.pico_superior, C_TRAMO["Fuerte"], DESPL_PUNTOS_PICO_P3)):
+            ax.errorbar(valor, f.y + desplazamiento, xerr=[[valor - inferior], [superior - valor]], fmt="o", color=color, ms=7, capsize=2, lw=1, zorder=3)
+        ax.text(X_TEXTO_PICO_P3, f.y, f.texto_satura, transform=ax.get_yaxis_transform(), va="center", fontsize=8.5, color=TINTA,
+                fontweight="bold" if f.pega_mas_pico else "normal")
+    ax.text(X_TEXTO_PICO_P3, len(datos_pico) - 0.45, f"Lluvia que lleva la hora pico a {CORTE_SATURACION:g}", transform=ax.get_yaxis_transform(),
+            fontsize=8.5, color=TINTA2, va="bottom")
+    ax.axvline(0, color=TINTA2, lw=0.8)
+    ax.set_yticks(datos_pico.y, datos_pico.zona)
+    for marca, destacada in zip(ax.get_yticklabels(), datos_pico.pega_mas_pico):
+        if destacada:
+            marca.set_fontweight("bold")
+    extremos = datos_pico[["fuera_inferior", "pico_inferior", "fuera_superior", "pico_superior"]].to_numpy(dtype=float)
+    ax.set_xlim(min(0.0, float(np.nanmin(extremos))) - MARGEN_X_PICO_P3, float(np.nanmax(extremos)) + MARGEN_X_PICO_P3)
+    ax.set_ylim(-0.6, len(datos_pico) + 0.1); ax.grid(axis="y", visible=False)
+    ax.set_xlabel("Subida del ratio pedidos / repartidor por cada mm/h de lluvia")
+    fig.suptitle(f"P3: en {hallazgos['P3.n_pega_mas_en_pico']} de {len(con_pendientes)} zonas la lluvia sube más el ratio en hora pico que fuera de ella",
+                 x=0.03, y=1.0, ha="left", fontweight="bold", fontsize=12)
+    ax.set_title(f"Regresión por zona del ratio sobre los mm/h con la hora y la interacción lluvia × hora pico, solo pago normal; IC {NIVEL_IC:.0%} "
+                 f"agrupando por día.\nEn negrita, las zonas cuya diferencia pico − fuera de pico tiene el IC por encima de 0. Horas pico: "
+                 f"{hallazgos['P3.horas_pico_texto']} h ({hallazgos['P3.dias_lluvia_pico']} días con lluvia en esas horas).",
+                 fontsize=9, fontweight="normal", color=TINTA2, loc="left", pad=TITULO_PAD_P3)
+    ax.legend(handles=[plt.Line2D([], [], marker="o", ls="", color=C_TRAMO["Seco"], label="Fuera de hora pico"),
+                       plt.Line2D([], [], marker="o", ls="", color=C_TRAMO["Fuerte"], label="Hora pico")],
+              loc="upper center", bbox_to_anchor=(0.45, -0.09), ncol=2)
+    figura("p3_pico_vs_fuera_pico", datos_pico, fig)
+
+    # Figura 4 · variación de la proyección en situación de alerta: histograma de las zona-horas y, encima, cada percentil con su IC y el
+    # ratio al que apuntar
+    C_PERCENTIL_P3 = {"p80": C_TRAMO["Moderada"], "p90": C_TRAMO["Fuerte"]}
+    bordes = np.arange(np.floor(en_alerta.variacion.min() / ANCHO_BIN_VARIACION_P3) * ANCHO_BIN_VARIACION_P3,
+                       np.ceil(en_alerta.variacion.max() / ANCHO_BIN_VARIACION_P3) * ANCHO_BIN_VARIACION_P3 + ANCHO_BIN_VARIACION_P3,
+                       ANCHO_BIN_VARIACION_P3)
+    conteos, _ = np.histogram(en_alerta.variacion, bins=bordes)
+    datos_variacion = pd.DataFrame({"desde": bordes[:-1], "hasta": bordes[1:], "zona_horas": conteos})
+    fig, ax = plt.subplots(figsize=(10.5, 5.8))
+    ax.bar(datos_variacion.desde, datos_variacion.zona_horas, width=ANCHO_BIN_VARIACION_P3, align="edge", color=C_TRAMO["Seco"],
+           edgecolor=BLANCO, label="Zona-horas en situación de alerta")
+    techo = float(conteos.max())
+    for etiqueta in PERCENTILES_VARIACION_P3:
+        v, color = hallazgos[f"P3.variacion_proyeccion_pct.{etiqueta}"], C_PERCENTIL_P3[etiqueta]
+        altura = techo * ALTURA_IC_VARIACION_P3[etiqueta]
+        texto = f"{hallazgos[f'P3.de_cada_diez.{etiqueta}']} de cada 10 horas"
+        con_ic = v.ic_inferior is not None
+        ax.plot([v.valor, v.valor], [0, altura], color=color, lw=1.8)
+        ax.errorbar(v.valor, altura, xerr=[[v.valor - v.ic_inferior], [v.ic_superior - v.valor]] if con_ic else None, fmt="o", color=color,
+                    ms=7, capsize=3, lw=1.5, label=texto)
+        ic_texto = f"IC [{formatear(v.ic_inferior, '+.0f')}, {formatear(v.ic_superior, '+.0f')}]" if con_ic else SIN_IC
+        ax.text((v.ic_superior if con_ic else v.valor) + SEPARACION_TEXTO_VARIACION_P3, altura,
+                f"{texto}: hasta {formatear(v.valor, '+.0f')} % ({ic_texto}); apuntar a {hallazgos[f'P3.objetivo_ratio.{etiqueta}']:.2f}",
+                color=color, fontsize=9, va="center")
+    ax.axvline(0, color=TINTA2, lw=0.8)
+    ax.set_ylim(0, techo * TECHO_Y_VARIACION_P3)
+    ax.grid(axis="x", visible=False)
+    ax.set_xlabel("Ratio real frente al proyectado por la función de la zona (%)")
+    ax.set_ylabel("Zona-horas")
+    fig.suptitle(f"P3: en situación de alerta el ratio real queda hasta {formatear(hallazgos['P3.variacion_proyeccion_pct.p80'].valor, '+.0f')} % "
+                 f"sobre el proyectado en {hallazgos['P3.de_cada_diez.p80']} de cada 10 horas", x=0.03, y=1.0, ha="left", fontweight="bold", fontsize=12)
+    ax.set_title(f"Zona-horas con pago normal, lluvia y ratio proyectado ≥ {CORTE_SATURACION:g}: {hallazgos['P3.alerta.n']} en "
+                 f"{hallazgos['P3.alerta.dias']} días (mediana {formatear(hallazgos['P3.alerta.mediana_variacion_pct'], '+.0f')} %). "
+                 f"IC {NIVEL_IC:.0%} remuestreando días.\nRatio al que apuntar = {CORTE_SATURACION:g} ÷ (1 + variación): con ese ratio proyectado "
+                 f"la zona queda bajo {CORTE_SATURACION:g} con esa confianza.", fontsize=9, fontweight="normal", color=TINTA2, loc="left",
+                 pad=TITULO_PAD_P3)
+    fig.subplots_adjust(top=TOPE_EJES_VARIACION_P3)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.12), ncol=3)
+    figura("p3_variacion_proyeccion", datos_variacion, fig)
+
     conclusion("P3.hipotesis", (
         "**Zonas vulnerables: {P3.veredicto_desigual} que las zonas no responden igual a la lluvia, y {P3.veredicto_atributos} que las más sensibles son las de "
         "elevación o acceso limitado.** {P3.lectura_sensibles} {P3.lectura_atributos}"))
@@ -1552,11 +1729,26 @@ def p3():
         "**Vulnerabilidad (nivel en seco más aumento).** {P3.lectura_vulnerables}"))
     conclusion("P3.por_que", (
         "**Por qué.** {P3.lectura_por_que}"))
+    conclusion("P3.pico", (
+        "**Hora pico.** La lluvia no pega igual a todas horas: en {P3.n_pega_mas_en_pico} de las {E0.zonas} zonas cada mm/h sube más el ratio en hora pico "
+        "que fuera de ella (mediana de las zonas {P3.mediana_pendiente_pico:+.2f} frente a {P3.mediana_pendiente_fuera_pico:+.2f} por mm/h). "
+        "{P3.lectura_pico} Como en hora pico las zonas ya arrancan cerca del corte, basta una llovizna para saturarlas: de "
+        "{P3.lluvia_satura_pico.minimo:.2f} mm/h ({P3.lluvia_satura_pico.zona_minimo}) a {P3.lluvia_satura_pico.maximo:.2f} mm/h "
+        "({P3.lluvia_satura_pico.zona_maximo}).{P3.lectura_ya_saturadas} Precaución: la lluvia en hora pico ocurre en {P3.dias_lluvia_pico} días."))
     conclusion("P3.umbral", (
         "**Umbral de quiebre.** El umbral de una zona son los mm/h a los que la base de sus {cfg.n_horas_pico_zona} horas con más pedidos en seco llega a "
-        "{cfg.corte_saturacion:g}, según la regresión del ratio sobre los mm/h controlando la hora, solo con horas de pago normal (errores agrupados por fecha). Es estimable en "
+        "{cfg.corte_saturacion:g} con la pendiente de hora pico, según la regresión del ratio sobre los mm/h y la lluvia en hora pico controlando la hora, "
+        "solo con horas de pago normal (errores agrupados por fecha). Es estimable, con su IC dentro de la lluvia observada, en "
         "{P3.n_umbral_estimable} de las {E0.zonas} zonas; {P3.detalle_motivos} Tipo de umbral para el módulo siguiente: {P3.tipo_umbral}. {P3.lectura_umbral} "
         "La lluvia moderada o fuerte suma {P3.dias_lluvia} días, y esa muestra {P3.lectura_muestra}."))
+    conclusion("P3.variacion", (
+        "**Variación de la proyección.** La función da el ratio promedio; cada hora real se aparta de él. En situación de alerta (llueve y la "
+        "función proyecta {cfg.corte_saturacion:g} o más; {P3.alerta.n} zona-horas con pago normal en {P3.alerta.dias} días) el ratio real quedó "
+        "como mucho {P3.variacion_proyeccion_pct.p80:+.0f} % sobre el proyectado en {P3.de_cada_diez.p80} de cada diez horas "
+        "(IC {P3.variacion_proyeccion_pct.p80|ic:+.0f}) y {P3.variacion_proyeccion_pct.p90:+.0f} % en {P3.de_cada_diez.p90} de cada diez "
+        "(IC {P3.variacion_proyeccion_pct.p90|ic:+.0f}); la mediana, {P3.alerta.mediana_variacion_pct:+.0f} %. Para que la zona quede bajo "
+        "{cfg.corte_saturacion:g} con esa confianza, el módulo siguiente apunta al corte dividido entre uno más la variación: un ratio de "
+        "{P3.objetivo_ratio.p80:.2f} o de {P3.objetivo_ratio.p90:.2f}. Precaución: son {P3.alerta.dias} días de lluvia y el IC es ancho."))
     conclusion("P3.modulo", (
         "**Para el módulo siguiente.** Ratio esperado por zona, hora y tramo: {P3.n_celdas_ratio_esperado:,} celdas ({E0.zonas} zonas, {P3.n_horas} horas, "
         "{P3.n_tramos} tramos), cada una con la mediana en seco con pago normal de su zona-hora (de {P3.base_n_min} a {P3.base_n_max} filas por celda) "

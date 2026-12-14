@@ -1,4 +1,4 @@
-"""Afirmaciones del reporte HTML (spec 8.1.2): autocontenido con las doce figuras, línea base y KPI contra el Excel,
+"""Afirmaciones del reporte HTML (spec 8.1.2): autocontenido con las catorce figuras, línea base y KPI contra el Excel,
 sin marcadores ni cifras inventadas, una tarjeta por pregunta con su veredicto, resumen de una página e impresión."""
 import base64
 import math
@@ -115,7 +115,7 @@ def test_reporte_existe_y_es_autocontenido(diag):
     assert not re.search(r"<link\b|<script\b[^>]*\bsrc=|@import|url\((?!#)", texto)
 
 
-def test_reporte_trae_las_doce_figuras_identicas_a_los_png(diag):
+def test_reporte_trae_las_catorce_figuras_identicas_a_los_png(diag):
     imagenes = [n for n in _dom().nodos() if n.tag == "img"]
     assert sorted(n.attrs["alt"] for n in imagenes) == sorted(IDS_FIGURAS)
     for img in imagenes:

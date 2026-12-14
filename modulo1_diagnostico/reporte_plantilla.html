@@ -183,6 +183,9 @@ details>summary{display:none}
 <tr><td>Repartidores extra por nivel de pago</td><td>Recargo ${P5.efecto_rt_pct_agrupado.recargo:+.0f} % (IC ${P5.efecto_rt_pct_agrupado.recargo|ic:+.0f}) · Alto ${P5.efecto_rt_pct_agrupado.alto:+.0f} % (IC ${P5.efecto_rt_pct_agrupado.alto|ic:+.0f})</td></tr>
 <tr><td>Desfase recomendado</td><td>${P2.desfase_recomendado_h} h</td></tr>
 <tr><td>Umbral de lluvia</td><td>${reporte.tipo_umbral} (estimable en ${P3.n_umbral_estimable} de ${E0.zonas} zonas)</td></tr>
+<tr><td>Función del ratio</td><td>Base por hora + pendiente en hora pico y fuera de ella, por zona</td></tr>
+<tr><td>Lluvia que satura en hora pico</td><td>${P3.lluvia_satura_pico.minimo:.2f} a ${P3.lluvia_satura_pico.maximo:.2f} mm/h según la zona</td></tr>
+<tr><td>Variación de la proyección</td><td>${P3.variacion_proyeccion_pct.p80:+.0f} % en ${P3.de_cada_diez.p80} de cada diez horas de alerta, ${P3.variacion_proyeccion_pct.p90:+.0f} % en ${P3.de_cada_diez.p90} de cada diez</td></tr>
 <tr><td>Zonas más sensibles</td><td>${P3.zonas_sensibles}</td></tr>
 <tr><td>Ratios esperados</td><td>${P3.n_celdas_ratio_esperado:,} (por zona, hora y tramo de lluvia)</td></tr>
 </table>

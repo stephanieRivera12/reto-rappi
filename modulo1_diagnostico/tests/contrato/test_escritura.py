@@ -119,4 +119,4 @@ def test_enlace_simbolico_que_sale_de_salidas_se_rechaza(tmp_path):
 def test_escritor_en_memoria_cumple_el_protocolo(hallazgos_ejemplo):
     escritor: EscritorParametros = EscritorEnMemoria()
     escritor.escribir(construir_parametros(hallazgos_ejemplo))
-    assert escritor.datos["version_esquema"] == "1.0.0"
+    assert escritor.datos["version_esquema"] == "2.1.0"

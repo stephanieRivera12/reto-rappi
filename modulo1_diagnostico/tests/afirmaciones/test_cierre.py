@@ -1,4 +1,4 @@
-"""Afirmaciones del cierre: resumen de una página, las doce figuras y el JSON del contrato con el módulo siguiente."""
+"""Afirmaciones del cierre: resumen de una página, las catorce figuras y el JSON del contrato con el módulo siguiente."""
 import json
 import math
 import re
@@ -81,7 +81,7 @@ def test_enlaces_del_resumen_apuntan_a_figuras_que_existen(diag):
     assert rutas and all((MODULO / r).is_file() for r in rutas)
 
 
-def test_se_generan_las_doce_figuras(diag):
+def test_se_generan_las_catorce_figuras(diag):
     assert sorted(p.stem for p in (MODULO / "figuras").glob("*.png")) == sorted(IDS_FIGURAS)
 
 

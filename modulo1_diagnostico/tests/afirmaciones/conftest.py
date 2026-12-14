@@ -20,7 +20,7 @@ TIMEOUT = 600
 IDS_FIGURAS = (
     "e0_histograma_earnings", "e0_dispersion_earnings_hora", "p1_horas_y_zonas",
     "ha_pedidos_vs_repartidores", "p2_1_dosis_respuesta", "p2_2_mecanismo", "p2_4_desfase",
-    "p3_sensibilidad_zonas", "p3_por_que_zonas", "p4_dia_a_dia", "p4_calendario_clase",
+    "p3_sensibilidad_zonas", "p3_por_que_zonas", "p3_pico_vs_fuera_pico", "p3_variacion_proyeccion", "p4_dia_a_dia", "p4_calendario_clase",
     "p5_interaccion_pago_lluvia",
 )
 

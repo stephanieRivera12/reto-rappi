@@ -7,10 +7,10 @@
   "required": [
     "version_esquema", "categorias_ratio", "tramos_lluvia", "rango_normal_earnings",
     "horas_pico", "niveles_pago", "efecto_lluvia_ratio", "desfase_recomendado_h",
-    "umbral_lluvia", "zonas", "efecto_pago_repartidores_pct"
+    "umbral_lluvia", "zonas", "efecto_pago_repartidores_pct", "variacion_proyeccion_pct"
   ],
   "properties": {
-    "version_esquema": {"const": "1.0.0"},
+    "version_esquema": {"const": "2.1.0"},
     "categorias_ratio": {
       "description": "Categorías del ratio pedidos por repartidor, de menor a mayor. `desde` y `hasta` son los cortes (`hasta` nulo = sin tope). Extremos: sobre_oferta < 0.5; holgura [0.5, 0.9); saludable [0.9, 1.2] (cerrado por ambos lados, como lo usa el diagnóstico); zona_de_riesgo (1.2, 1.8]; saturacion = ratio > 1.8 (estrictamente mayor) o 0 repartidores con pedidos.",
       "type": "array",
@@ -117,6 +117,16 @@
           }
         }
       }
+    },
+    "variacion_proyeccion_pct": {
+      "description": "Cuánto queda el ratio real por encima del que proyecta `funcion_ratio`, en % del proyectado, en situación de alerta: llueve y la proyección llega al corte de saturación; solo horas de pago normal. `p80`: lo que no se supera en 8 de cada 10 de esas horas; `p90`: en 9 de cada 10. IC remuestreando días. Para que la zona quede bajo el corte con esa confianza, apuntar a un ratio de corte ÷ (1 + valor / 100).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["p80", "p90"],
+      "properties": {
+        "p80": {"$ref": "#/$defs/estimacion"},
+        "p90": {"$ref": "#/$defs/estimacion"}
+      }
     }
   },
   "$defs": {
@@ -197,15 +207,27 @@
     "funcion_ratio": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["base_por_hora", "pendiente_por_mm_h"],
+      "required": ["base_por_hora", "horas_pico", "pendiente_pico_por_mm_h", "pendiente_fuera_pico_por_mm_h"],
       "properties": {
         "base_por_hora": {
-          "description": "Ratio base de cada hora (0 a 23) del ajuste ratio ~ mm/h + hora de la zona. Se ajusta solo con las zona-horas de pago normal de la zona (con lluvia y sin ella), igual que `ratio_esperado`; las horas con pago extra no entran.",
+          "description": "Ratio base de cada hora (0 a 23) del ajuste ratio ~ mm/h + mm/h × hora pico + hora de la zona. Se ajusta solo con las zona-horas de pago normal de la zona (con lluvia y sin ella), igual que `ratio_esperado`; las horas con pago extra no entran.",
           "$ref": "#/$defs/por_hora",
           "additionalProperties": {"type": "number"}
         },
-        "pendiente_por_mm_h": {
-          "description": "Aumento del ratio por cada mm/h de lluvia en el ajuste de la zona, hecho solo con zona-horas de pago normal. `n` y `dias` son las filas y los días usados en el ajuste, aunque la pendiente la identifican solo los días con lluvia.",
+        "horas_pico": {
+          "description": "Horas pico de la zona: sus horas con más pedidos en seco. En ellas se usa `pendiente_pico_por_mm_h`; en las demás, `pendiente_fuera_pico_por_mm_h`.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/hora"}
+        },
+        "pendiente_pico_por_mm_h": {
+          "description": "Aumento del ratio por cada mm/h de lluvia en las horas pico de la zona, en el ajuste hecho solo con zona-horas de pago normal. `n` y `dias` son las filas y los días usados en el ajuste, aunque la pendiente la identifican solo los días con lluvia en hora pico.",
+          "$ref": "#/$defs/estimacion"
+        },
+        "pendiente_fuera_pico_por_mm_h": {
+          "description": "Aumento del ratio por cada mm/h de lluvia fuera de las horas pico de la zona, en el mismo ajuste hecho solo con zona-horas de pago normal. Ratio proyectado de una hora = base_por_hora[hora] + pendiente de esa hora × mm/h.",
           "$ref": "#/$defs/estimacion"
         }
       }
@@ -222,7 +244,7 @@
         "diferencia_vs_resto": {"$ref": "#/$defs/estimacion"},
         "vulnerable": {"type": "boolean"},
         "umbral_mm_h": {
-          "description": "Lluvia (mm/h) a la que el ratio base de las horas pico de la zona llega al corte de saturación, con el ajuste de pago normal; nulo si no es estimable. `n` y `dias` son las filas y los días usados en el ajuste, aunque la pendiente la identifican solo los días con lluvia.",
+          "description": "Lluvia (mm/h) a la que el ratio base de las horas pico de la zona llega al corte de saturación con la pendiente de hora pico, con el ajuste de pago normal; nulo si no es estimable. `n` y `dias` son las filas y los días usados en el ajuste, aunque la pendiente la identifican solo los días con lluvia.",
           "$ref": "#/$defs/estimacion_o_nula"
         },
         "funcion_ratio": {

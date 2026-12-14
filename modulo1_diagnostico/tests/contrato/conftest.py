@@ -26,7 +26,9 @@ def _hallazgos_zona(zona: str, con_funcion: bool) -> dict[str, object]:
         f"P3.vulnerable.{zona}": con_funcion,
         f"P3.umbral_mm_h.{zona}": _est(2.0) if con_funcion else None,
         f"P3.base_por_hora.{zona}": {h: 1.0 for h in HORAS} if con_funcion else None,
-        f"P3.pendiente_mm_h.{zona}": _est(-0.05) if con_funcion else None,
+        f"P3.horas_pico.{zona}": (12, 13, 19, 20) if con_funcion else None,
+        f"P3.pendiente_pico_mm_h.{zona}": _est(0.12) if con_funcion else None,
+        f"P3.pendiente_fuera_pico_mm_h.{zona}": _est(-0.05) if con_funcion else None,
         f"P3.ratio_esperado.{zona}": {(h, t): _est(1.0) for h in HORAS for t in TRAMOS},
         f"P3.zonas_secundarias.{zona}": tuple(z for z in ZONAS if z != zona),
     }
@@ -58,6 +60,8 @@ def hallazgos_ejemplo() -> dict[str, object]:
         h[f"P5.efecto_rt_pct_agrupado.{nivel}"] = _est(10.0, significativo=True)
         for tramo in TRAMOS:
             h[f"P5.efecto_rt_pct.{nivel}.{tramo}"] = _est(10.0, significativo=True)
+    for percentil, valor in (("p80", 19.0), ("p90", 35.0)):
+        h[f"P3.variacion_proyeccion_pct.{percentil}"] = _est(valor)
     h |= _hallazgos_zona("Centro", con_funcion=True)
     h |= _hallazgos_zona("San Nicolás", con_funcion=False)
     return h

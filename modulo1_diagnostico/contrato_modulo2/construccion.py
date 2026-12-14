@@ -26,6 +26,7 @@ from contrato_modulo2.tipos import (
     TramoLluviaRango,
     TipoUmbral,
     UmbralLluvia,
+    VariacionProyeccion,
     Zona,
 )
 
@@ -231,18 +232,28 @@ def _umbral_lluvia(h: Hallazgos) -> UmbralLluvia:
     )
 
 
+PLANTILLAS_FUNCION_RATIO = (
+    constantes.CLAVE_BASE_POR_HORA,
+    constantes.CLAVE_HORAS_PICO_ZONA,
+    constantes.CLAVE_PENDIENTE_PICO,
+    constantes.CLAVE_PENDIENTE_FUERA_PICO,
+)
+
+
 def _funcion_ratio(h: Hallazgos, zona: str) -> FuncionRatio | None:
-    clave_base = constantes.CLAVE_BASE_POR_HORA.format(zona=zona)
-    clave_pendiente = constantes.CLAVE_PENDIENTE.format(zona=zona)
-    base = _base_por_hora(h, clave_base)
-    pendiente = _estimacion_opcional(h, clave_pendiente)
-    if base is None and pendiente is None:
+    """Las cuatro piezas de la función van juntas: todas presentes (función) o todas nulas (None)."""
+    clave_base, clave_horas, clave_pico, clave_fuera = (p.format(zona=zona) for p in PLANTILLAS_FUNCION_RATIO)
+    nulas = [clave for clave in (clave_base, clave_horas, clave_pico, clave_fuera) if _requerir(h, clave) is None]
+    if len(nulas) == len(PLANTILLAS_FUNCION_RATIO):
         return None
-    if base is None:
-        raise HallazgoInvalido(clave_base, constantes.ESPERADO_PENDIENTE_CON_BASE, base)
-    if pendiente is None:
-        raise HallazgoInvalido(clave_pendiente, constantes.ESPERADO_PENDIENTE_CON_BASE, pendiente)
-    return FuncionRatio(base_por_hora=base, pendiente_por_mm_h=pendiente)
+    if nulas:
+        raise HallazgoInvalido(nulas[0], constantes.ESPERADO_FUNCION_COMPLETA, None)
+    return FuncionRatio(
+        base_por_hora=_base_por_hora(h, clave_base),
+        horas_pico=tuple(Hora(x) for x in _enteros(h, clave_horas)),
+        pendiente_pico_por_mm_h=_estimacion(h, clave_pico),
+        pendiente_fuera_pico_por_mm_h=_estimacion(h, clave_fuera),
+    )
 
 
 def _parametros_zona(h: Hallazgos, zona: str) -> ParametrosZona:
@@ -278,6 +289,13 @@ def _efecto_pago(h: Hallazgos) -> EfectoPago:
     )
 
 
+def _variacion_proyeccion(h: Hallazgos) -> VariacionProyeccion:
+    return VariacionProyeccion(**{
+        campo.name: _estimacion(h, constantes.CLAVE_VARIACION_PROYECCION.format(percentil=campo.name))
+        for campo in fields(VariacionProyeccion)
+    })
+
+
 def construir_parametros(hallazgos: Hallazgos) -> ParametrosModulo2:
     zonas = _textos(hallazgos, constantes.CLAVE_ZONAS)
     return ParametrosModulo2(
@@ -292,6 +310,7 @@ def construir_parametros(hallazgos: Hallazgos) -> ParametrosModulo2:
         umbral_lluvia=_umbral_lluvia(hallazgos),
         zonas={Zona(z): _parametros_zona(hallazgos, z) for z in zonas},
         efecto_pago_repartidores_pct=_efecto_pago(hallazgos),
+        variacion_proyeccion_pct=_variacion_proyeccion(hallazgos),
     )
 
 

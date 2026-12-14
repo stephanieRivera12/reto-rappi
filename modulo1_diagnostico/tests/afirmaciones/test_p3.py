@@ -9,7 +9,7 @@ import recalculo
 
 pytestmark = pytest.mark.e2e
 
-ID_SENS, ID_PORQUE = "p3_sensibilidad_zonas", "p3_por_que_zonas"
+ID_SENS, ID_PORQUE, ID_PICO, ID_VARIACION = "p3_sensibilidad_zonas", "p3_por_que_zonas", "p3_pico_vs_fuera_pico", "p3_variacion_proyeccion"
 CERO_NEGATIVO = re.compile(r"(?<![\d.])[-−]0(?:\.0+)?(?![\d.])")
 
 
@@ -40,6 +40,11 @@ def sens(excel):
 @pytest.fixture(scope="module")
 def umbrales(excel):
     return recalculo.umbrales_p3(excel)
+
+
+@pytest.fixture(scope="module")
+def variacion(excel, umbrales):
+    return recalculo.variacion_proyeccion_p3(excel, umbrales[0])
 
 
 @pytest.fixture(scope="module")
@@ -127,14 +132,19 @@ def _comparar_estimacion(est, esperado):
     valor, inferior, superior = esperado[:3]
     assert cerca_reg(est["valor"], valor)
     assert cerca_reg(est["ic_inferior"], inferior) and cerca_reg(est["ic_superior"], superior)
+    if len(esperado) == 5:
+        assert est["n"] == esperado[3] and est["dias"] == esperado[4]
 
 
 def test_umbral_pendiente_y_base_por_zona_coinciden_con_el_reajuste(diag, umbrales):
     por_zona, unico, _ = umbrales
     h = _h(diag)
     for zona, r in por_zona.items():
-        _comparar_estimacion(h[f"P3.pendiente_mm_h.{zona}"], r["pendiente"])
-        assert h[f"P3.pendiente_mm_h.{zona}"]["n"] == r["pendiente"][3] and h[f"P3.pendiente_mm_h.{zona}"]["dias"] == r["pendiente"][4]
+        for clave, campo in (("pendiente_pico_mm_h", "pendiente_pico"), ("pendiente_fuera_pico_mm_h", "pendiente_fuera_pico"),
+                             ("diferencia_pico_mm_h", "diferencia_pico")):
+            _comparar_estimacion(h[f"P3.{clave}.{zona}"], r[campo])
+        assert tuple(h[f"P3.horas_pico.{zona}"]) == r["horas_pico"]
+        assert cerca_reg(h[f"P3.lluvia_satura_pico.{zona}"], r["lluvia_satura_pico"])
         base = h[f"P3.base_por_hora.{zona}"]
         assert sorted(int(k) for k in base) == list(range(24))
         assert all(cerca_reg(base[str(k)], v) for k, v in r["base"].items())
@@ -155,7 +165,7 @@ def test_un_umbral_estimable_cae_dentro_de_lo_observado_y_su_pendiente_es_positi
         umbral = h[f"P3.umbral_mm_h.{zona}"]
         if umbral is not None:
             assert 0 <= umbral["ic_inferior"] <= umbral["valor"] <= umbral["ic_superior"] <= maximo
-            assert h[f"P3.pendiente_mm_h.{zona}"]["ic_inferior"] > 0
+            assert h[f"P3.pendiente_pico_mm_h.{zona}"]["ic_inferior"] > 0
 
 
 def _celdas_al_azar(excel, cuantas=3):
@@ -432,6 +442,251 @@ def test_por_que_avisa_de_las_zonas_con_menos_dias_que_el_minimo_y_las_dibuja_si
     assert sum(1 for c in vacios if c == "#ffffff") == 2 * len(sin_ic)
 
 
+# ---- lluvia en hora pico frente a fuera de ella (nivel 3)
+MOTIVOS_P3 = ("pendiente", "ya_saturada", "cerca_corte", "mas_lluvia")   # motivos del recálculo
+
+
+def _pega_mas(umbrales, lado):
+    por_zona = umbrales[0]
+    if lado == "pico":
+        return {z for z, r in por_zona.items() if r["diferencia_pico"][1] > 0}
+    return {z for z, r in por_zona.items() if r["diferencia_pico"][2] < 0}
+
+
+def test_zonas_donde_la_lluvia_pega_mas_en_pico_coinciden(diag, umbrales):
+    h = _h(diag)
+    assert set(h["P3.zonas_pega_mas_en_pico"]) == _pega_mas(umbrales, "pico")
+    assert h["P3.n_pega_mas_en_pico"] == len(_pega_mas(umbrales, "pico"))
+    assert set(h["P3.zonas_pega_mas_fuera_pico"]) == _pega_mas(umbrales, "fuera")
+    assert h["P3.n_pega_mas_fuera_pico"] == len(_pega_mas(umbrales, "fuera"))
+
+
+def test_medianas_de_las_pendientes_y_rango_de_la_lluvia_que_satura_coinciden(diag, umbrales):
+    import statistics
+    por_zona = umbrales[0]
+    h = _h(diag)
+    assert cerca_reg(h["P3.mediana_pendiente_pico"], statistics.median(r["pendiente_pico"][0] for r in por_zona.values()))
+    assert cerca_reg(h["P3.mediana_pendiente_fuera_pico"], statistics.median(r["pendiente_fuera_pico"][0] for r in por_zona.values()))
+    satura = {z: r["lluvia_satura_pico"] for z, r in por_zona.items() if r["lluvia_satura_pico"] is not None}
+    positivas = {z: v for z, v in satura.items() if v > 0}
+    assert cerca_reg(h["P3.lluvia_satura_pico.minimo"], min(positivas.values()))
+    assert cerca_reg(h["P3.lluvia_satura_pico.maximo"], max(positivas.values()))
+    assert h["P3.lluvia_satura_pico.zona_minimo"] == min(positivas, key=positivas.get)
+    assert h["P3.lluvia_satura_pico.zona_maximo"] == max(positivas, key=positivas.get)
+    assert set(h["P3.zonas_ya_saturadas_pico"]) == {z for z, v in satura.items() if v <= 0}
+
+
+def test_el_motivo_de_cada_zona_sin_umbral_es_el_del_recalculo(diag, umbrales):
+    """Cada motivo del recálculo aparece en el detalle con su número de zonas; el motivo engañoso de antes ya no se usa."""
+    por_zona = umbrales[0]
+    detalle = _h(diag)["P3.detalle_motivos"]
+    conteo = {clave: sum(1 for r in por_zona.values() if r["umbral"] is None and r["motivo"] == clave) for clave in MOTIVOS_P3}
+    for clave, n in conteo.items():
+        if n:
+            assert f"{n} {'zona' if n == 1 else 'zonas'}: " in detalle, clave
+    assert "fuera de la lluvia observada" not in detalle
+
+
+def test_la_hora_pico_se_explica_sin_decir_que_no_llueve(diag):
+    umbral = diag.value("rellenar(conclusiones['P3.umbral'])")
+    assert "no quiere decir que no llueva" in umbral or _h(diag)["P3.tipo_umbral"] != "grupo_sensibilidad"
+    assert "pendiente de hora pico" in umbral
+
+
+def test_la_conclusion_de_hora_pico_cita_sus_hallazgos(diag, umbrales, excel):
+    h = _h(diag)
+    texto = diag.value("rellenar(conclusiones['P3.pico'])")
+    assert f"en {h['P3.n_pega_mas_en_pico']} de las 14 zonas" in texto
+    assert fmt(h["P3.mediana_pendiente_pico"]) in texto and fmt(h["P3.mediana_pendiente_fuera_pico"]) in texto
+    assert f"{h['P3.lluvia_satura_pico.minimo']:.2f} mm/h ({h['P3.lluvia_satura_pico.zona_minimo']})" in texto
+    assert f"{h['P3.lluvia_satura_pico.maximo']:.2f} mm/h ({h['P3.lluvia_satura_pico.zona_maximo']})" in texto
+    assert f"{h['P3.dias_lluvia_pico']} días" in texto
+    datos = recalculo._datos_p2(excel)
+    normales = datos[(datos.nivel == "Normal") & (datos.PRECIPITATION_MM > 0)]
+    en_pico = normales[[hora in umbrales[0][zona]["horas_pico"] for zona, hora in zip(normales.ZONE, normales.HOUR)]]
+    assert h["P3.dias_lluvia_pico"] == en_pico.DATE.nunique()
+
+
+# ---- variación de la proyección en situación de alerta (pasa al módulo siguiente)
+def test_la_situacion_de_alerta_coincide_con_el_recalculo(diag, variacion):
+    h = _h(diag)
+    assert h["P3.alerta.n"] == variacion["n"] and h["P3.alerta.dias"] == variacion["dias"]
+    assert cerca_reg(h["P3.alerta.mediana_variacion_pct"], variacion["mediana"])
+
+
+def test_la_situacion_de_alerta_solo_tiene_pago_normal_lluvia_y_proyeccion_en_el_corte(variacion):
+    filas = variacion["filas"]
+    assert len(filas) > 0
+    assert (filas.nivel == "Normal").all() and (filas.PRECIPITATION_MM > 0).all() and (filas.proyectado >= recalculo.CORTE_SATURACION).all()
+
+
+@pytest.mark.parametrize("percentil", ["p80", "p90"])
+def test_variacion_de_la_proyeccion_coincide_con_el_recalculo(diag, variacion, percentil):
+    estimacion = _h(diag)[f"P3.variacion_proyeccion_pct.{percentil}"]
+    valor, ic = variacion[percentil]
+    assert cerca_reg(estimacion["valor"], valor)
+    assert estimacion["n"] == variacion["n"] and estimacion["dias"] == variacion["dias"]
+    if ic is None:
+        assert estimacion["ic_inferior"] is None and estimacion["ic_superior"] is None
+    else:
+        assert cerca_reg(estimacion["ic_inferior"], ic[0]) and cerca_reg(estimacion["ic_superior"], ic[1])
+        assert estimacion["ic_inferior"] <= valor <= estimacion["ic_superior"]
+    assert cerca_reg(_h(diag)[f"P3.objetivo_ratio.{percentil}"], variacion["objetivo"][percentil])
+
+
+def test_el_percentil_noventa_no_queda_bajo_el_ochenta(diag):
+    h = _h(diag)
+    assert h["P3.variacion_proyeccion_pct.p90"]["valor"] >= h["P3.variacion_proyeccion_pct.p80"]["valor"]
+    assert h["P3.objetivo_ratio.p90"] <= h["P3.objetivo_ratio.p80"] < recalculo.CORTE_SATURACION
+
+
+def test_la_conclusion_de_variacion_cita_sus_hallazgos(diag, variacion):
+    texto = diag.value("rellenar(conclusiones['P3.variacion'])")
+    (p80, _), (p90, _) = variacion["p80"], variacion["p90"]
+    assert f"como mucho {fmt(p80, '+.0f')} % sobre el proyectado en 8 de cada diez horas" in texto
+    assert f"y {fmt(p90, '+.0f')} % en 9 de cada diez" in texto
+    for etiqueta in ("p80", "p90"):
+        valor, ic = variacion[etiqueta]
+        assert f"IC [{fmt(ic[0], '+.0f')}, {fmt(ic[1], '+.0f')}]" in texto, etiqueta
+        assert f"{variacion['objetivo'][etiqueta]:.2f}" in texto, etiqueta
+    assert f"{variacion['n']} zona-horas con pago normal en {variacion['dias']} días" in texto
+    assert f"la mediana, {fmt(variacion['mediana'], '+.0f')} %" in texto
+
+
+def test_el_contrato_lleva_la_variacion_registrada(diag):
+    diag.inject('''
+def _variacion_en_contrato():
+    from contrato_modulo2.construccion import a_diccionario, construir_parametros
+    return a_diccionario(construir_parametros(hallazgos))["variacion_proyeccion_pct"]
+''')
+    en_contrato = diag.value("_variacion_en_contrato()")
+    h = _h(diag)
+    for etiqueta in ("p80", "p90"):
+        assert en_contrato[etiqueta] == h[f"P3.variacion_proyeccion_pct.{etiqueta}"]
+
+
+# ---- figura ↔ Excel (spec 8.1.1) · p3_pico_vs_fuera_pico
+# Valores: punto e IC de cada pendiente y barra gris que los une · Cobertura: las 14 zonas, dos puntos cada una · Orden: por pendiente
+# de hora pico (la mayor arriba) · Filtro: solo pago normal (lo dice el subtítulo) · Marcas: línea de cero, negrita de las zonas con
+# diferencia de IC sobre 0 · Texto: columna «lluvia que satura» y título con el número de zonas.
+def _orden_pico(umbrales):
+    return sorted(umbrales[0], key=lambda z: umbrales[0][z]["pendiente_pico"][0])
+
+
+def _puntos_pico(diag, color):
+    return sorted((tuple(p) for p in diag.value(
+        f"[[float(l.get_xdata()[0]), float(l.get_ydata()[0])] for l in {_eje(ID_PICO)}.lines "
+        f"if l.get_marker() == 'o' and l.get_color() == {color!r}]")), key=lambda p: p[1])
+
+
+def test_pico_dibuja_las_dos_pendientes_de_cada_zona_en_orden(diag, umbrales):
+    c_fuera, c_pico, desplazamiento = diag.value("[C_TRAMO['Seco'], C_TRAMO['Fuerte'], DESPL_PUNTOS_PICO_P3]")
+    orden = _orden_pico(umbrales)
+    fuera, pico = _puntos_pico(diag, c_fuera), _puntos_pico(diag, c_pico)
+    assert len(fuera) == len(pico) == 14
+    for y, zona in enumerate(orden):
+        r = umbrales[0][zona]
+        assert fuera[y] == pytest.approx((r["pendiente_fuera_pico"][0], y - desplazamiento), rel=1e-6)
+        assert pico[y] == pytest.approx((r["pendiente_pico"][0], y + desplazamiento), rel=1e-6)
+    assert diag.value(f"[t.get_text() for t in {_eje(ID_PICO)}.get_yticklabels()]") == orden
+
+
+def test_pico_dibuja_los_ic_del_excel(diag, umbrales):
+    segmentos = diag.value(f"[s.tolist() for c in {_eje(ID_PICO)}.collections "
+                         f"if isinstance(c, plt.matplotlib.collections.LineCollection) for s in c.get_segments()]")
+    dibujados = sorted((round(min(s[0][0], s[1][0]), 6), round(max(s[0][0], s[1][0]), 6)) for s in segmentos)
+    esperados = sorted((round(r[c][1], 6), round(r[c][2], 6)) for r in umbrales[0].values() for c in ("pendiente_pico", "pendiente_fuera_pico"))
+    assert len(dibujados) == len(esperados) == 28
+    for dibujado, esperado in zip(dibujados, esperados):
+        assert dibujado == pytest.approx(esperado, abs=1e-5)
+
+
+def test_pico_une_las_dos_pendientes_con_una_barra_gris_y_marca_el_cero(diag, umbrales):
+    orden = _orden_pico(umbrales)
+    barras = sorted((ys[0], xs) for xs, ys in diag.value(f"lineas({_eje(ID_PICO)})") if len(xs) == 2 and ys[0] == ys[1])
+    assert [y for y, _ in barras] == list(range(14))
+    for (_, xs), zona in zip(barras, orden):
+        r = umbrales[0][zona]
+        assert xs == pytest.approx([r["pendiente_fuera_pico"][0], r["pendiente_pico"][0]], rel=1e-6)
+    assert [xs for xs, ys in diag.value(f"lineas({_eje(ID_PICO)})") if ys == [0.0, 1.0]] == [[0.0, 0.0]]
+
+
+def test_pico_marca_en_negrita_solo_las_zonas_con_diferencia_sobre_cero(diag, umbrales):
+    destacadas = _pega_mas(umbrales, "pico")
+    for texto, peso in diag.value(f"[[t.get_text(), t.get_fontweight()] for t in {_eje(ID_PICO)}.get_yticklabels()]"):
+        assert (peso == "bold") is (texto in destacadas), texto
+
+
+def test_pico_escribe_la_lluvia_que_satura_de_cada_zona(diag, umbrales):
+    orden = _orden_pico(umbrales)
+    rotulo_saturada = diag.value("YA_SATURADA_P3")
+    columna = diag.value(f"sorted([float(t.get_position()[1]), t.get_text(), t.get_fontweight()] for t in {_eje(ID_PICO)}.texts "
+                         f"if t.get_text().endswith('mm/h') or t.get_text() == YA_SATURADA_P3)")
+    assert len(columna) == 14
+    destacadas = _pega_mas(umbrales, "pico")
+    for (y, texto, peso), zona in zip(columna, orden):
+        v = umbrales[0][zona]["lluvia_satura_pico"]
+        assert texto == (rotulo_saturada if v is None or v <= 0 else f"{fmt(v, '.2f')} mm/h"), zona
+        assert (peso == "bold") is (zona in destacadas)
+
+
+def test_titulo_y_subtitulo_del_pico_citan_sus_hallazgos(diag, umbrales):
+    h = _h(diag)
+    titulo = diag.value(f"figs['{ID_PICO}']._suptitle.get_text()")
+    assert f"en {len(_pega_mas(umbrales, 'pico'))} de 14 zonas" in titulo and "\n" not in titulo
+    subtitulo = diag.value(f"{_eje(ID_PICO)}.get_title(loc='left')")
+    assert "solo pago normal" in subtitulo and f"{h['P3.dias_lluvia_pico']} días con lluvia" in subtitulo
+
+
+# ---- figura ↔ Excel (spec 8.1.1) · p3_variacion_proyeccion
+# Valores: barras del histograma, cada percentil (punto, línea desde 0 e IC) · Cobertura: todas las zona-horas en situación de alerta
+# (la suma de las barras es n) · Filtro: pago normal, lluvia y proyección ≥ 1.8 (lo dice el subtítulo) · Marcas: línea de cero, color por
+# percentil · Texto: rótulo con valor, IC y ratio al que apuntar; título y subtítulo con sus hallazgos.
+def test_variacion_dibuja_el_histograma_del_excel(diag, variacion):
+    barras = diag.value(f"sorted([float(p.get_x()), float(p.get_height()), float(p.get_width())] for p in {_eje(ID_VARIACION)}.patches)")
+    esperado = recalculo.histograma_variacion_p3(variacion)
+    assert [(x, int(alto)) for x, alto, _ in barras] == [(pytest.approx(x), n) for x, n in esperado]
+    assert {ancho for _, _, ancho in barras} == {recalculo.ANCHO_BIN_VARIACION_P3}
+    assert sum(alto for _, alto, _ in barras) == variacion["n"]
+
+
+def test_variacion_marca_cada_percentil_con_su_ic_del_excel(diag, variacion):
+    colores = diag.value("[C_TRAMO['Moderada'], C_TRAMO['Fuerte']]")
+    eje = _eje(ID_VARIACION)
+    puntos = diag.value(f"[[float(l.get_xdata()[0]), float(l.get_ydata()[0]), l.get_color()] for l in {eje}.lines if l.get_marker() == 'o']")
+    assert [(x, color) for x, _, color in sorted(puntos)] == [(pytest.approx(variacion[e][0]), c) for e, c in zip(("p80", "p90"), colores)]
+    verticales = sorted(xs[0] for xs, ys in diag.value(f"lineas({eje})") if len(xs) == 2 and xs[0] == xs[1] and ys[0] == 0 and ys[1] > 1)
+    assert verticales == pytest.approx([variacion["p80"][0], variacion["p90"][0]])
+    segmentos = diag.value(f"[s.tolist() for c in {eje}.collections "
+                           f"if isinstance(c, plt.matplotlib.collections.LineCollection) for s in c.get_segments()]")
+    dibujados = sorted((min(s[0][0], s[1][0]), max(s[0][0], s[1][0])) for s in segmentos)
+    esperados = sorted(variacion[e][1] for e in ("p80", "p90"))
+    assert len(dibujados) == 2
+    for dibujado, esperado in zip(dibujados, esperados):
+        assert dibujado == pytest.approx(esperado, abs=1e-9)
+
+
+def test_variacion_marca_el_cero(diag):
+    assert [xs for xs, ys in diag.value(f"lineas({_eje(ID_VARIACION)})") if ys == [0.0, 1.0]] == [[0.0, 0.0]]
+
+
+def test_variacion_rotula_valor_ic_y_ratio_al_que_apuntar(diag, variacion):
+    rotulos = diag.value(f"textos({_eje(ID_VARIACION)})")
+    assert len(rotulos) == 2
+    for rotulo, etiqueta, de_cada_diez in zip(rotulos, ("p80", "p90"), (8, 9)):
+        valor, (inferior, superior) = variacion[etiqueta]
+        assert rotulo == (f"{de_cada_diez} de cada 10 horas: hasta {fmt(valor, '+.0f')} % (IC [{fmt(inferior, '+.0f')}, {fmt(superior, '+.0f')}]); "
+                          f"apuntar a {variacion['objetivo'][etiqueta]:.2f}")
+
+
+def test_titulo_y_subtitulo_de_la_variacion_citan_sus_hallazgos(diag, variacion):
+    titulo = diag.value(f"figs['{ID_VARIACION}']._suptitle.get_text()")
+    assert f"hasta {fmt(variacion['p80'][0], '+.0f')} % sobre el proyectado en 8 de cada 10 horas" in titulo and "\n" not in titulo
+    subtitulo = diag.value(f"{_eje(ID_VARIACION)}.get_title(loc='left')")
+    assert "pago normal, lluvia y ratio proyectado ≥ 1.8" in subtitulo
+    assert f"{variacion['n']} en {variacion['dias']} días (mediana {fmt(variacion['mediana'], '+.0f')} %)" in subtitulo
+
+
 # ---------------------------------------------------------------- textos y veredicto
 def test_veredictos_salen_de_los_hallazgos_y_de_las_zonas_sensibles(diag, sens, excel):
     h = _h(diag)
@@ -470,13 +725,13 @@ def test_el_texto_dice_cuantas_zonas_tienen_umbral_estimable(diag, umbrales):
 
 def test_conclusiones_no_llevan_digitos_en_la_plantilla(diag):
     plantillas = diag.value("{k: v for k, v in conclusiones.items() if k.startswith('P3.')}")
-    assert {"P3.hipotesis", "P3.sensibilidad", "P3.vulnerabilidad", "P3.por_que", "P3.umbral", "P3.modulo"} <= set(plantillas)
+    assert {"P3.hipotesis", "P3.sensibilidad", "P3.vulnerabilidad", "P3.por_que", "P3.pico", "P3.umbral", "P3.variacion", "P3.modulo"} <= set(plantillas)
     for clave, plantilla in plantillas.items():
         assert not re.search(r"\d", re.sub(r"\{[^{}]*\}", "", plantilla)), clave
 
 
 def test_ningun_texto_de_p3_muestra_un_cero_negativo(diag):
-    for id_fig in (ID_SENS, ID_PORQUE):
+    for id_fig in (ID_SENS, ID_PORQUE, ID_PICO, ID_VARIACION):
         eje = _eje(id_fig)
         textos = diag.value(f"[figs['{id_fig}']._suptitle.get_text(), {eje}.get_title(loc='left')] + textos({eje}) "
                           f"+ [t.get_text() for t in {eje}.get_yticklabels()] + [t.get_text() for t in {eje}.get_legend().get_texts()]")
@@ -491,6 +746,7 @@ def test_parametros_nuevos_estan_en_la_configuracion(diag):
     assert h["cfg.n_secundarias"] == recalculo.N_SECUNDARIAS_P3
     assert h["cfg.dist_max_secundaria_km"] == recalculo.DIST_MAX_SECUNDARIA_KM_P3
     assert h["cfg.min_filas_celda_base"] == recalculo.MIN_FILAS_CELDA_BASE_P3
+    assert tuple(h["cfg.percentiles_variacion"]) == tuple(recalculo.PERCENTILES_VARIACION_P3.values())
     assert diag.value("MIN_FILAS_CELDA_BASE > 0 and RADIO_TIERRA_KM > 0 and len(LIMITES_X_P3) == 2")
 
 

@@ -60,7 +60,7 @@ AYUDA_FECHA = "AAAA-MM-DDTHH"
 AYUDA_CICLOS = "número de ciclos; sin él, no se detiene"
 
 
-def _hora_del_argumento(texto: str) -> datetime:
+def hora_del_argumento(texto: str) -> datetime:
     try:
         hora = datetime.strptime(texto, FORMATO_FECHA_REPETICION)
     except ValueError:
@@ -80,8 +80,8 @@ def _armar_parser() -> argparse.ArgumentParser:
     servir.add_argument("--ciclos", type=int, default=None, help=AYUDA_CICLOS)
     comandos.add_parser(COMANDO_REVISAR, help="hace una revisión y termina")
     repetir = comandos.add_parser(COMANDO_REPETIR, help="repite horas de marzo de 2024")
-    repetir.add_argument("--desde", type=_hora_del_argumento, required=True, help=AYUDA_FECHA)
-    repetir.add_argument("--hasta", type=_hora_del_argumento, required=True, help=AYUDA_FECHA)
+    repetir.add_argument("--desde", type=hora_del_argumento, required=True, help=AYUDA_FECHA)
+    repetir.add_argument("--hasta", type=hora_del_argumento, required=True, help=AYUDA_FECHA)
     return parser
 
 
@@ -161,7 +161,7 @@ def repetir(
     return SALIDA_OK
 
 
-def _verificar_rango(argumentos: argparse.Namespace) -> None:
+def verificar_rango(argumentos: argparse.Namespace) -> None:
     if argumentos.comando == COMANDO_REPETIR and argumentos.desde > argumentos.hasta:
         raise ConfiguracionInvalida(MENSAJE_RANGO_INVERTIDO)
 
@@ -175,7 +175,7 @@ def _ejecutar(argumentos: argparse.Namespace, config: Configuracion, construir: 
     return repetir(config, argumentos.desde, argumentos.hasta, construir)
 
 
-def _en_una_linea(error: Exception) -> str:
+def en_una_linea(error: Exception) -> str:
     return PLANTILLA_ERROR.format(motivo=" ".join(str(error).split()))
 
 
@@ -183,15 +183,15 @@ def main(argumentos: Sequence[str] | None = None, construir: ConstruirServicio =
     parser = _armar_parser()
     leidos = parser.parse_args(argumentos)
     try:
-        _verificar_rango(leidos)
+        verificar_rango(leidos)
         entorno = leer_entorno(RAIZ_REPOSITORIO / RUTA_ENV)
         config = cargar_configuracion(entorno, RAIZ_REPOSITORIO)
         return _ejecutar(leidos, config, construir)
     except (ConfiguracionInvalida, ReferenciaInvalida) as error:
-        print(_en_una_linea(error), file=sys.stderr)
+        print(en_una_linea(error), file=sys.stderr)
         return SALIDA_INVALIDA
     except (sqlite3.Error, OSError) as error:
-        print(_en_una_linea(error), file=sys.stderr)
+        print(en_una_linea(error), file=sys.stderr)
         return SALIDA_ERROR_OPERACION
 
 

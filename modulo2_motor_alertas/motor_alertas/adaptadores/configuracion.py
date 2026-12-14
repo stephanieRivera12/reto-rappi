@@ -110,45 +110,45 @@ class Configuracion:
         return self.ruta_log_repeticion if self.modo is Modo.REPETICION else self.ruta_log
 
 
-def _invalida(variable: str, motivo: str) -> ConfiguracionInvalida:
+def invalida(variable: str, motivo: str) -> ConfiguracionInvalida:
     return ConfiguracionInvalida(f"{variable}: {motivo}")
 
 
 Validador = Callable[[str], object]
 
 
-def _entero_en(variable: str, rango: Rango) -> Callable[[str], int]:
+def entero_en(variable: str, rango: Rango) -> Callable[[str], int]:
     def validar(texto: str) -> int:
         try:
             valor = int(texto)
         except ValueError:
-            raise _invalida(variable, f"'{texto}' no es un entero") from None
+            raise invalida(variable, f"'{texto}' no es un entero") from None
         if not rango.contiene(valor):
-            raise _invalida(variable, f"debe ser {rango.describir()}")
+            raise invalida(variable, f"debe ser {rango.describir()}")
         return valor
 
     return validar
 
 
-def _decimal_en(variable: str, rango: Rango) -> Callable[[str], float]:
+def decimal_en(variable: str, rango: Rango) -> Callable[[str], float]:
     def validar(texto: str) -> float:
         try:
             valor = float(texto)
         except ValueError:
-            raise _invalida(variable, f"'{texto}' no es un número") from None
+            raise invalida(variable, f"'{texto}' no es un número") from None
         if not rango.contiene(valor):
-            raise _invalida(variable, f"debe ser {rango.describir()}")
+            raise invalida(variable, f"debe ser {rango.describir()}")
         return valor
 
     return validar
 
 
-def _opcion_de(variable: str, tipo: Callable[[str], object]) -> Validador:
+def opcion_de(variable: str, tipo: Callable[[str], object]) -> Validador:
     def validar(texto: str) -> object:
         try:
             return tipo(texto)
         except ValueError:
-            raise _invalida(variable, f"'{texto}' no es una opción válida") from None
+            raise invalida(variable, f"'{texto}' no es una opción válida") from None
 
     return validar
 
@@ -158,9 +158,9 @@ def _zona_valida(variable: str) -> Callable[[str], ZoneInfo]:
         try:
             zona = ZoneInfo(texto)
         except (ZoneInfoNotFoundError, ValueError):
-            raise _invalida(variable, f"zona horaria desconocida '{texto}'") from None
+            raise invalida(variable, f"zona horaria desconocida '{texto}'") from None
         if zona.key != ZONA_HORARIA_ADMITIDA:
-            raise _invalida(variable, f"debe ser {ZONA_HORARIA_ADMITIDA}, no '{texto}'")
+            raise invalida(variable, f"debe ser {ZONA_HORARIA_ADMITIDA}, no '{texto}'")
         return zona
 
     return validar
@@ -172,7 +172,7 @@ def url_valida(variable: str) -> Callable[[str], str]:
         es_seguro = partes.scheme == ESQUEMA_SEGURO and bool(partes.hostname)
         es_local = partes.scheme == ESQUEMA_LOCAL and partes.hostname in HOSTS_HTTP_PERMITIDOS
         if not (es_seguro or es_local):
-            raise _invalida(variable, "debe ser https (http solo hacia localhost)")
+            raise invalida(variable, "debe ser https (http solo hacia localhost)")
         return texto
 
     return validar
@@ -182,7 +182,7 @@ def _ruta_en(variable: str, raiz: Path) -> Callable[[str], Path]:
     def validar(texto: str) -> Path:
         ruta = (raiz / texto).resolve()
         if not ruta.is_relative_to(raiz.resolve()):
-            raise _invalida(variable, "la ruta debe quedar dentro del repositorio")
+            raise invalida(variable, "la ruta debe quedar dentro del repositorio")
         return ruta
 
     return validar
@@ -191,7 +191,7 @@ def _ruta_en(variable: str, raiz: Path) -> Callable[[str], Path]:
 def _nivel_log_valido(variable: str) -> Callable[[str], str]:
     def validar(texto: str) -> str:
         if texto not in NIVELES_LOG:
-            raise _invalida(variable, f"debe ser uno de {', '.join(NIVELES_LOG)}")
+            raise invalida(variable, f"debe ser uno de {', '.join(NIVELES_LOG)}")
         return texto
 
     return validar
@@ -206,20 +206,20 @@ def _riesgos_validos(variable: str) -> Callable[[str], tuple[Riesgo, ...]]:
         # ValueError cubre JSONDecodeError y el entero de más de 4300 dígitos; un JSON muy anidado
         # desborda la pila del decodificador (RecursionError) en lugar de dar JSONDecodeError.
         except (ValueError, RecursionError):
-            raise _invalida(variable, "no es un JSON válido") from None
+            raise invalida(variable, "no es un JSON válido") from None
         if not isinstance(activos, dict):
-            raise _invalida(
+            raise invalida(
                 variable, f"debe ser un objeto con los niveles {', '.join(nombres)}"
             )
         desconocidos = [nombre for nombre in activos if nombre not in nombres]
         if desconocidos:
-            raise _invalida(variable, f"nivel desconocido '{desconocidos[0]}'")
+            raise invalida(variable, f"nivel desconocido '{desconocidos[0]}'")
         faltantes = [nombre for nombre in nombres if nombre not in activos]
         if faltantes:
-            raise _invalida(variable, f"faltan los niveles {', '.join(faltantes)}")
+            raise invalida(variable, f"faltan los niveles {', '.join(faltantes)}")
         no_booleanos = [nombre for nombre in nombres if not isinstance(activos[nombre], bool)]
         if no_booleanos:
-            raise _invalida(variable, f"el valor de {no_booleanos[0]} debe ser true o false")
+            raise invalida(variable, f"el valor de {no_booleanos[0]} debe ser true o false")
         return tuple(Riesgo(nivel, activos[nivel.name]) for nivel in NivelRiesgo)
 
     return validar
@@ -229,18 +229,18 @@ def _fecha_repeticion(texto: str, zona: ZoneInfo) -> datetime:
     try:
         fecha = datetime.strptime(texto, FORMATO_FECHA_REPETICION)
     except ValueError:
-        raise _invalida(VAR_FECHA, "formato AAAA-MM-DDTHH (p. ej. 2024-03-12T19)") from None
+        raise invalida(VAR_FECHA, "formato AAAA-MM-DDTHH (p. ej. 2024-03-12T19)") from None
     inicio = datetime.strptime(INICIO_REPETICION, FORMATO_FECHA_REPETICION)
     fin = datetime.strptime(FIN_REPETICION, FORMATO_FECHA_REPETICION)
     if not inicio <= fecha <= fin:
-        raise _invalida(VAR_FECHA, f"debe estar entre {INICIO_REPETICION} y {FIN_REPETICION}")
+        raise invalida(VAR_FECHA, f"debe estar entre {INICIO_REPETICION} y {FIN_REPETICION}")
     return fecha.replace(tzinfo=zona)
 
 
 def _texto(entorno: Mapping[str, str], variable: str) -> str:
     valor = entorno.get(variable)
     if valor is None:
-        raise _invalida(variable, "falta la variable")
+        raise invalida(variable, "falta la variable")
     return valor.strip()
 
 
@@ -262,15 +262,15 @@ def _validadores_de_valores() -> dict[str, Validador]:
     return {
         VAR_URL: url_valida(VAR_URL),
         VAR_ZONA: _zona_valida(VAR_ZONA),
-        VAR_ESPERA: _decimal_en(VAR_ESPERA, TIEMPO_ESPERA_RANGO),
-        VAR_REINTENTOS: _entero_en(VAR_REINTENTOS, REINTENTOS_RANGO),
-        VAR_MODO: _opcion_de(VAR_MODO, Modo),
-        VAR_FRECUENCIA: _decimal_en(VAR_FRECUENCIA, FRECUENCIA_RANGO),
+        VAR_ESPERA: decimal_en(VAR_ESPERA, TIEMPO_ESPERA_RANGO),
+        VAR_REINTENTOS: entero_en(VAR_REINTENTOS, REINTENTOS_RANGO),
+        VAR_MODO: opcion_de(VAR_MODO, Modo),
+        VAR_FRECUENCIA: decimal_en(VAR_FRECUENCIA, FRECUENCIA_RANGO),
         VAR_NIVEL_LOG: _nivel_log_valido(VAR_NIVEL_LOG),
-        VAR_PERCENTIL: _opcion_de(VAR_PERCENTIL, Percentil),
-        VAR_HORIZONTE: _entero_en(VAR_HORIZONTE, HORIZONTE_RANGO),
-        VAR_PASO: _decimal_en(VAR_PASO, PASO_SUBIDA_RANGO),
-        VAR_MINUTOS: _entero_en(VAR_MINUTOS, MINUTOS_RANGO),
+        VAR_PERCENTIL: opcion_de(VAR_PERCENTIL, Percentil),
+        VAR_HORIZONTE: entero_en(VAR_HORIZONTE, HORIZONTE_RANGO),
+        VAR_PASO: decimal_en(VAR_PASO, PASO_SUBIDA_RANGO),
+        VAR_MINUTOS: entero_en(VAR_MINUTOS, MINUTOS_RANGO),
     }
 
 

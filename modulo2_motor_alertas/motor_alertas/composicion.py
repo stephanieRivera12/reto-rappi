@@ -154,7 +154,7 @@ def construir_fuente(config: Configuracion) -> FuentePronostico:
     return ConRespaldo(OpenMeteo(ajustes))
 
 
-def _reloj_por_defecto(config: Configuracion) -> Reloj:
+def reloj_por_defecto(config: Configuracion) -> Reloj:
     if config.modo is Modo.REPETICION:
         return RelojRepeticion(config.fecha_repeticion)
     return RelojSistema(config.zona_horaria)
@@ -174,7 +174,7 @@ def construir_servicio(
     config: Configuracion, reloj: Reloj | None = None, notificador: Notificador | None = None
 ) -> Servicio:
     """Arma el servicio; `reloj` y `notificador` solo se pasan para sustituir los de siempre."""
-    reloj = reloj or _reloj_por_defecto(config)
+    reloj = reloj or reloj_por_defecto(config)
     notificador = notificador or NotificadorLog(logging.getLogger(NOMBRE_NOTIFICADOR))
     ruta_bd = config.ruta_bd_activa
     registro = RegistroJsonl(config.ruta_log_activa)

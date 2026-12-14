@@ -227,11 +227,12 @@ def test_datos_alerta_intensidad_null_sin_lluvia():
     assert datos["bloques"][0]["intensidad_lluvia"] is None
 
 
-def test_datos_resumen_modo_vivo_decide_los_nulls():
-    dia = impacto_dia(impacto())  # el impacto trae ratio real, pero el modo es vivo
+def test_datos_resumen_con_ratio_real_decide_los_nulls_y_el_modo_solo_etiqueta():
+    dia = impacto_dia(impacto(), con_ratio_real=False)
 
-    datos = datos_resumen(dia, Modo.VIVO)
+    datos = datos_resumen(dia, Modo.REPETICION)
 
+    assert datos["modo"] == "repeticion"
     assert datos["alertas"][0]["ratio_real"] is None
     assert datos["alertas"][0]["saturo"] is None
     assert datos["totales"]["saturaron"] is None

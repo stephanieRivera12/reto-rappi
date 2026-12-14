@@ -83,7 +83,7 @@ def _historico(contexto: ContextoGrupo, aviso: Aviso) -> Datos | None:
 
 
 def datos_resumen(impacto: ImpactoDia, modo: Modo) -> Datos:
-    con_real = modo is not Modo.VIVO
+    con_real = impacto.con_ratio_real  # única fuente de verdad; `modo` solo etiqueta
     return {
         "tipo": "resumen",
         "fecha": fecha(impacto.fecha),

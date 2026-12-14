@@ -58,6 +58,20 @@ class CanalQueFalla:
         raise PublicacionFallida("canal caído")
 
 
+class CanalQueFallaAntesDeFuncionar(CanalEspia):
+    """Falla las primeras `fallos` veces y después publica."""
+
+    def __init__(self, fallos: int) -> None:
+        super().__init__()
+        self._fallos = fallos
+
+    def publicar(self, texto: TextoMensaje) -> IdMensajeCanal:
+        if self._fallos:
+            self._fallos -= 1
+            raise PublicacionFallida("canal caído")
+        return super().publicar(texto)
+
+
 class MemoriaEnLista:
     def __init__(self, previos: tuple[EnvioCanal, ...] = ()) -> None:
         self.envios: list[EnvioCanal] = list(previos)

@@ -22,6 +22,7 @@ from dobles_agente import (
     BitacoraEnLista,
     CanalEspia,
     CanalQueFalla,
+    CanalQueFallaAntesDeFuncionar,
     ImpactoRealFijo,
     MemoriaEnLista,
     RedactorGuionado,
@@ -47,8 +48,10 @@ def redaccion(texto: str) -> Redaccion:
 
 
 class Escenario:
-    def __init__(self, hora=22, alertas=(ALERTA,), reales=REAL_CON_RATIO, modo=Modo.REPETICION,
-                 canal=None, memoria=None, guion=lambda valido: [redaccion(valido)]):
+    def __init__(
+        self, hora=22, alertas=(ALERTA,), reales=REAL_CON_RATIO, modo=Modo.REPETICION,
+        canal=None, memoria=None, guion=lambda valido: [redaccion(valido)],
+    ):
         self.canal = canal or CanalEspia()
         self.memoria = memoria or MemoriaEnLista()
         self.bitacora = BitacoraEnLista()
@@ -108,7 +111,8 @@ def test_resumen_publicado_se_anota_como_resumen_del_dia():
 
 def test_resumen_ya_enviado_no_se_repite():
     previo = EnvioCanal(
-        TipoEnvio.RESUMEN, None, None, None, HOY, OrigenTexto.LLM, None, datetime(2026, 3, 12, 21, 5)
+        TipoEnvio.RESUMEN, None, None, None, HOY, OrigenTexto.LLM, None,
+        datetime(2026, 3, 12, 21, 5),
     )
     e = Escenario(memoria=MemoriaEnLista((previo,)))
     e.resumir.si_toca()
@@ -120,8 +124,11 @@ def test_resumen_ya_enviado_no_se_repite():
 def test_resumen_sin_alertas_envia_sin_alertas():
     e = Escenario(alertas=(), reales={})
     e.resumir.si_toca()
+    solicitud = e.redactor.solicitudes[0]
     assert e.canal.publicados == [TextoMensaje(e.valido())]
-    assert "sin alertas" in plantilla_resumen(e.impacto)
+    assert e.valido() == "12/03"
+    assert solicitud.datos["alertas"] == []
+    assert solicitud.datos["totales"]["alertas"] == "0"
 
 
 def test_resumen_pide_tipo_resumen_con_las_cifras_del_dia():
@@ -133,13 +140,30 @@ def test_resumen_pide_tipo_resumen_con_las_cifras_del_dia():
     assert solicitud.datos["tipo"] == "resumen"
 
 
-def test_resumen_que_falla_al_publicar_no_queda_anotado_y_se_reintenta():
+def test_resumen_que_falla_al_publicar_no_queda_anotado():
     e = Escenario(canal=CanalQueFalla())
     e.resumir.si_toca()
     assert e.memoria.envios == []
     assert e.bitacora.nombres() == ["resumen_fallido"]
     assert e.bitacora.eventos[0].detalle == {"fecha": "2026-03-12", "error": "PublicacionFallida"}
     assert not e.memoria.resumen_enviado(HOY)
+
+
+def test_resumen_que_fallo_se_reintenta_en_el_siguiente_ciclo():
+    e = Escenario(
+        canal=CanalQueFallaAntesDeFuncionar(fallos=1),
+        guion=lambda v: [redaccion(v), redaccion(v)],
+    )
+    e.resumir.si_toca()
+    assert e.memoria.envios == []
+    assert e.bitacora.nombres() == ["resumen_fallido"]
+
+    e.resumir.si_toca()
+    e.resumir.si_toca()
+
+    assert e.canal.publicados == [TextoMensaje(e.valido())]
+    assert len(e.memoria.envios) == 1
+    assert e.bitacora.nombres() == ["resumen_fallido", "resumen_enviado"]
 
 
 def test_resumen_con_llm_inventado_publica_plantilla():
@@ -157,4 +181,16 @@ def test_dia_en_vivo_datos_plantilla_y_cifras_coinciden():
     assert all(c.etiqueta != "saturaron" for c in solicitud.cifras)
     assert "Saturaron" not in plantilla_resumen(e.impacto)
     assert e.canal.publicados == [TextoMensaje(e.valido())]
+    assert e.memoria.envios[0].origen is OrigenTexto.LLM
+
+
+def test_repeticion_sin_ratio_real_datos_plantilla_y_cifras_coinciden():
+    e = Escenario(reales=REAL_EN_VIVO, modo=Modo.REPETICION)
+    e.resumir.si_toca()
+    solicitud = e.redactor.solicitudes[0]
+    assert solicitud.datos["modo"] == "repeticion"
+    assert solicitud.datos["totales"]["saturaron"] is None
+    assert solicitud.datos["alertas"][0]["ratio_real"] is None
+    assert all(c.etiqueta != "saturaron" for c in solicitud.cifras)
+    assert "aturaron" not in plantilla_resumen(e.impacto)
     assert e.memoria.envios[0].origen is OrigenTexto.LLM

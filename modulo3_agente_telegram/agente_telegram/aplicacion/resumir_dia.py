@@ -54,7 +54,10 @@ class ResumirDia:
         self._d = dependencias
 
     def si_toca(self) -> None:
-        """Hook de fin de ciclo: pasada la hora, envía el de hoy; un fallo del canal se reintenta luego."""
+        """Hook de fin de ciclo: pasada la hora, envía el de hoy; un fallo del canal se reintenta luego.
+
+        Cada reintento vuelve a redactar con el LLM mientras Telegram siga caído (aceptado, YAGNI).
+        """
         ahora = self._d.reloj.ahora()
         if ahora.hour < self._d.hora_resumen:
             return

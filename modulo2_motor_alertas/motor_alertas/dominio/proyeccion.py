@@ -88,19 +88,25 @@ def _pago_sin_tope(faltan_pct: float, p: ParametrosModulo1) -> float:
     return p.pago_alto_mxn + avance * (p.pago_alto_mxn - p.pago_recargo_mxn)
 
 
+def _faltan_pct(ratio: Ratio, contexto: ContextoPago) -> float:
+    """Porcentaje de repartidores que faltan para bajar el ratio al objetivo."""
+    return PORCENTAJE * (ratio / contexto.objetivo - 1)
+
+
 def pago_recomendado(ratio: Ratio, contexto: ContextoPago) -> Mxn:
     """Pago que trae los repartidores que faltan para bajar el ratio al objetivo."""
-    faltan_pct = PORCENTAJE * (ratio / contexto.objetivo - 1)
-    pago = _pago_sin_tope(faltan_pct, contexto.parametros)
+    pago = _pago_sin_tope(_faltan_pct(ratio, contexto), contexto.parametros)
     return redondear_mxn(min(pago, contexto.parametros.pago_tope_mxn))
 
 
-def _nivel(ratio: Ratio, contexto: ContextoPago) -> NivelRiesgo | None:
-    if ratio >= contexto.parametros.corte_saturacion:
-        return NivelRiesgo.ALTO
-    if ratio >= contexto.objetivo:
+def _nivel(ratio: Ratio, contexto: ContextoPago) -> NivelRiesgo:
+    """CRITICO cuando el pago necesario supera el tope; ALTO si aún cabe en él."""
+    if ratio < contexto.objetivo:
+        return NivelRiesgo.BAJO
+    if ratio < contexto.parametros.corte_saturacion:
         return NivelRiesgo.MEDIO
-    return None
+    pago = _pago_sin_tope(_faltan_pct(ratio, contexto), contexto.parametros)
+    return NivelRiesgo.CRITICO if pago > contexto.parametros.pago_tope_mxn else NivelRiesgo.ALTO
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +132,9 @@ def proyectar(zona: ZonaReferencia, entrada: EntradaProyeccion) -> Proyeccion:
         return Proyeccion(zona.nombre, seca.hora, seca.mm, seca.ratio, None, None)
     mayor = max(con_lluvia, key=lambda candidata: candidata.ratio)
     contexto = ContextoPago(parametros, ratio_objetivo(parametros, entrada.politica.percentil))
+    politica = entrada.politica
     nivel = _nivel(mayor.ratio, contexto)
-    pago = pago_recomendado(mayor.ratio, contexto) if nivel is NivelRiesgo.ALTO else None
+    if not politica.esta_activo(nivel):
+        return Proyeccion(zona.nombre, mayor.hora, mayor.mm, mayor.ratio, None, None)
+    pago = pago_recomendado(mayor.ratio, contexto) if nivel.sube_pago else None
     return Proyeccion(zona.nombre, mayor.hora, mayor.mm, mayor.ratio, nivel, pago)

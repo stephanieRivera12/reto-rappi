@@ -26,6 +26,7 @@ from motor_alertas.dominio.tipos import (
     Politica,
     Pronostico,
     Ratio,
+    Riesgo,
 )
 
 DIA = datetime(2024, 3, 4)
@@ -53,7 +54,9 @@ UMBRALES_ALTO = [
 ]
 
 
-def _politica(horizonte_h: int = 1) -> Politica:
+def _politica(horizonte_h: int = 1, riesgos: tuple[Riesgo, ...] | None = None) -> Politica:
+    if riesgos is not None:
+        return replace(_politica(horizonte_h), riesgos=riesgos)
     return Politica(
         percentil=Percentil.P80,
         horizonte_h=horizonte_h,
@@ -71,7 +74,7 @@ class _Lluvia:
     mm_por_hora: tuple[float, ...]
 
 
-def _entrada(referencia, lluvia: _Lluvia, horizonte_h: int = 1) -> EntradaProyeccion:
+def _entrada(referencia, lluvia: _Lluvia, horizonte_h: int = 1, riesgos=None) -> EntradaProyeccion:
     objetivo = DIA.replace(hour=lluvia.hora_h)
     por_hora = {objetivo + i * UNA_HORA: MmPorHora(mm) for i, mm in enumerate(lluvia.mm_por_hora)}
     pronostico = Pronostico(
@@ -79,7 +82,7 @@ def _entrada(referencia, lluvia: _Lluvia, horizonte_h: int = 1) -> EntradaProyec
     )
     return EntradaProyeccion(
         referencia=referencia,
-        politica=_politica(horizonte_h),
+        politica=_politica(horizonte_h, riesgos),
         pronostico=pronostico,
         objetivo=objetivo,
     )
@@ -185,13 +188,53 @@ def _referencia_simple(referencia_real):
         (3.0, NivelRiesgo.ALTO),  # ratio == corte
         (2.99, NivelRiesgo.MEDIO),
         (1.0, NivelRiesgo.MEDIO),  # ratio == objetivo
-        (0.99, None),
+        (0.99, NivelRiesgo.BAJO),
+        (3.9, NivelRiesgo.ALTO),  # pago sin tope ~96.75, bajo el tope
+        (4.0, NivelRiesgo.CRITICO),  # pago sin tope ~98.09, sobre el tope
     ],
 )
 def test_niveles_en_la_frontera(referencia_real, mm, esperado):
     referencia = _referencia_simple(referencia_real)
     entrada = _entrada(referencia, _Lluvia("Santiago", 17, (mm,)))
     assert proyectar(referencia.zonas[0], entrada).nivel is esperado
+
+
+def test_critico_recomienda_el_tope(referencia_real):
+    referencia = _referencia_simple(referencia_real)
+    entrada = _entrada(referencia, _Lluvia("Santiago", 17, (4.0,)))
+    proyeccion = proyectar(referencia.zonas[0], entrada)
+    assert proyeccion.nivel is NivelRiesgo.CRITICO
+    assert proyeccion.pago == referencia.parametros.pago_tope_mxn
+
+
+def test_bajo_no_recomienda_pago(referencia_real):
+    referencia = _referencia_simple(referencia_real)
+    proyeccion = proyectar(referencia.zonas[0], _entrada(referencia, _Lluvia("Santiago", 17, (0.5,))))
+    assert proyeccion.nivel is NivelRiesgo.BAJO
+    assert proyeccion.pago is None
+
+
+def _sin(nivel: NivelRiesgo) -> tuple[Riesgo, ...]:
+    return tuple(Riesgo(n, n is not nivel) for n in NivelRiesgo)
+
+
+@pytest.mark.parametrize(
+    ("desactivado", "mm"),
+    [(NivelRiesgo.BAJO, 0.5), (NivelRiesgo.MEDIO, 2.0), (NivelRiesgo.CRITICO, 4.0)],
+)
+def test_nivel_desactivado_no_da_nivel(referencia_real, desactivado, mm):
+    referencia = _referencia_simple(referencia_real)
+    entrada = _entrada(referencia, _Lluvia("Santiago", 17, (mm,)), riesgos=_sin(desactivado))
+    proyeccion = proyectar(referencia.zonas[0], entrada)
+    assert proyeccion.nivel is None
+    assert proyeccion.pago is None
+
+
+def test_sin_lluvia_es_seca_con_bajo_activo(referencia_real):
+    entrada = _entrada(referencia_real, _Lluvia("Santiago", 17, (0.0,)), riesgos=_sin(NivelRiesgo.CRITICO))
+    seca = proyectar(referencia_real.zona(NombreZona("Santiago")), entrada)
+    assert seca.es_seca
+    assert seca.nivel is None
 
 
 def test_tercer_tramo_de_pago_queda_por_debajo_del_tope(referencia_real):

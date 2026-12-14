@@ -251,8 +251,40 @@ la corrida de `repetir` sobre ese día.
 ## 11. Pruebas
 
 ```bash
-uv run pytest modulo3_agente_telegram/tests   # pruebas del agente (Gemini y Telegram simulados en local)
-uv run pytest                                  # los tres módulos
+uv run pytest modulo3_agente_telegram/tests                  # unitarias y de adaptadores (Gemini y Telegram simulados en local)
+uv run pytest -m e2e modulo3_agente_telegram/tests/e2e       # CLI de punta a punta, ~2 min
+uv run pytest -m red modulo3_agente_telegram/tests/e2e/test_red.py -v   # Gemini y Telegram reales (a mano, antes de la demo)
+uv run pip-audit                                             # vulnerabilidades en las dependencias (requiere internet)
 ```
 
-Las pruebas no llaman a Gemini ni a Telegram reales: un servidor HTTP local hace de ambos.
+Las pruebas `e2e` ejecutan `agente.py` como subproceso contra un Gemini y un Telegram falsos en
+`127.0.0.1` y cubren cada comando del agente (`repetir`, `revisar`, `servir --ciclos 2`, `resumen`,
+`probar`), las alucinaciones con reintento y plantilla, Gemini y Telegram caídos, la memoria, los
+casos frontera (variables vacías o fuera de rango, `.env` del agente ausente, fecha de `resumen`
+fuera de marzo en repetición, respuesta cortada, textos de más de 4096 caracteres) y la seguridad
+(ningún token ni clave en salidas, registro ni base; texto plano sin `parse_mode`; URLs no
+permitidas; zonas con comillas). Una de ellas clona la rama en una carpeta temporal y sigue este
+README (`uv sync`, copiar los `.env.example`, `probar`, `repetir`).
+
+Las pruebas `red` leen la configuración real (`modulo3_agente_telegram/.env` o las variables del
+proceso) y se saltan si falta la clave de Gemini o el token y el chat de Telegram. Gastan cuota y
+publican en el grupo.
+
+### Resultado de la demo con Gemini real
+
+> **Pendiente: corrida real.** Las pruebas automáticas usan un Gemini simulado; el prompt todavía
+> no se ha medido contra Gemini real. Tras llenar el `.env` con la clave del proyecto de
+> desarrollo, ejecutar:
+>
+> ```bash
+> uv run pytest -m red modulo3_agente_telegram/tests/e2e/test_red.py -v
+> uv run python modulo3_agente_telegram/agente.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
+> # origen de cada texto (llm, llm_corregido, plantilla_alucinacion, plantilla_fallo_llm)
+> uv run python -c "import json, collections; e=[x for x in map(json.loads, open('modulo2_motor_alertas/datos/repeticion.log')) if x.get('evento') in ('enviado', 'resumen_enviado') and 'origen_texto' in x]; print(len(e), 'mensajes', collections.Counter(x['origen_texto'] for x in e))"
+> # alucinaciones: intento, zonas, cifras que faltaron y que sobraron
+> uv run python -c "import sqlite3; [print(f) for f in sqlite3.connect('modulo2_motor_alertas/datos/repeticion.db').execute('SELECT intento, zonas_json, faltantes_json, inventadas_json FROM alucinaciones')]"
+> ```
+>
+> Si la mayoría de los 4 mensajes (3 de avisos y el resumen) no sale como `llm` al primer
+> intento, ajustar `prompts/` y repetir. Anotar aquí los mensajes, el origen de cada texto, las
+> alucinaciones y los tokens medios (tabla de la sección 6).

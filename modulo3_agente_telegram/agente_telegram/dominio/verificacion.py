@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import reduce
 
 from agente_telegram.dominio.formato import ETIQUETA_NIVEL
@@ -33,19 +33,35 @@ INTENSIDAD_DE_TORMENTA = BandaLluvia.FUERTE.value
 FORMA_SIN_ACENTOS = "NFD"
 
 
+@dataclass(frozen=True, slots=True)
+class _TextoPreparado:
+    """El texto del LLM normalizado, sus números y las cifras de palabra de la solicitud."""
+
+    normalizado: str
+    numeros: set[str]
+    palabras: frozenset[str]
+
+
 def verificar(texto: TextoMensaje, cifras: tuple[Cifra, ...]) -> ResultadoVerificacion:
     """Faltan las obligatorias ausentes; sobran los números fuera de las cifras y las palabras prohibidas."""
     normalizado = _normalizar(texto)
-    numeros = _numeros_de(normalizado)
-    palabras = _palabras_de(cifras)
-    faltantes = tuple(
+    preparado = _TextoPreparado(normalizado, _numeros_de(normalizado), _palabras_de(cifras))
+    return ResultadoVerificacion(_faltantes(preparado, cifras), _inventadas(preparado, cifras))
+
+
+def _faltantes(preparado: _TextoPreparado, cifras: tuple[Cifra, ...]) -> tuple[Cifra, ...]:
+    return tuple(
         cifra for cifra in dict.fromkeys(cifras)
-        if cifra.obligatoria and not _aparece(cifra.texto, normalizado, numeros, palabras)
+        if cifra.obligatoria and not _aparece(cifra.texto, preparado)
     )
+
+
+def _inventadas(preparado: _TextoPreparado, cifras: tuple[Cifra, ...]) -> tuple[str, ...]:
     permitidos = {cifra.texto for cifra in cifras}
-    numeros_inventados = (n for n in _numeros_literales(normalizado) if not _permitido(n, permitidos))
-    palabras_inventadas = (p for p in _prohibidas(palabras) if _nombra(normalizado, p))
-    return ResultadoVerificacion(faltantes, tuple(dict.fromkeys((*numeros_inventados, *palabras_inventadas))))
+    literales = _numeros_literales(preparado.normalizado)
+    numeros = (n for n in literales if not _permitido(n, permitidos))
+    palabras = (p for p in _prohibidas(preparado.palabras) if _nombra(preparado.normalizado, p))
+    return tuple(dict.fromkeys((*numeros, *palabras)))
 
 
 def solicitud_corregida(
@@ -94,10 +110,10 @@ def _patron_palabra(palabra: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){re.escape(palabra)}(?!\w)")
 
 
-def _aparece(texto_cifra: str, normalizado: str, numeros: set[str], palabras: frozenset[str]) -> bool:
+def _aparece(texto_cifra: str, preparado: _TextoPreparado) -> bool:
     if PATRON_NUMERO.fullmatch(texto_cifra):
-        return texto_cifra in numeros
-    sin_mayores = _enmascarar(normalizado, _contenedoras(texto_cifra, palabras))
+        return texto_cifra in preparado.numeros
+    sin_mayores = _enmascarar(preparado.normalizado, _contenedoras(texto_cifra, preparado.palabras))
     return _patron_palabra(texto_cifra).search(sin_mayores) is not None
 
 

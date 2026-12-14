@@ -1,5 +1,6 @@
 """Migraciones SQL versionadas (`NNN_*.sql`), cada una en su transacción."""
 
+import sqlite3
 from pathlib import Path
 
 from motor_alertas.adaptadores.sqlite.conexion import abrir
@@ -33,14 +34,26 @@ class SqliteEsquema:
 
     @staticmethod
     def _aplicar(conexion, archivo: Path, version: int) -> None:
+        """Las migraciones reconstruyen tablas: con `foreign_keys` apagado (no rige dentro de una
+        transacción) y verificando las referencias antes del COMMIT."""
         script = (
             "BEGIN IMMEDIATE;\n"
             f"{archivo.read_text(encoding='utf-8')}\n"
-            f"PRAGMA user_version = {version};\n"
-            "COMMIT;"
+            f"PRAGMA user_version = {version};"
         )
+        conexion.execute("PRAGMA foreign_keys = OFF")
+        try:
+            SqliteEsquema._ejecutar_y_confirmar(conexion, script, archivo)
+        finally:
+            conexion.execute("PRAGMA foreign_keys = ON")
+
+    @staticmethod
+    def _ejecutar_y_confirmar(conexion, script: str, archivo: Path) -> None:
         try:
             conexion.executescript(script)
+            if conexion.execute("PRAGMA foreign_key_check").fetchall():
+                raise sqlite3.IntegrityError(f"{archivo.name}: deja claves foráneas rotas")
+            conexion.execute("COMMIT")
         except BaseException:
             if conexion.in_transaction:
                 conexion.execute("ROLLBACK")

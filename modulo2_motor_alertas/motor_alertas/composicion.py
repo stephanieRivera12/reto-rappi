@@ -159,7 +159,11 @@ def _reloj_por_defecto(config: Configuracion) -> Reloj:
 
 def _politica(config: Configuracion) -> Politica:
     return Politica(
-        config.percentil, config.horizonte_h, config.paso_subida_mxn, config.minutos_para_actuar
+        config.percentil,
+        config.horizonte_h,
+        config.paso_subida_mxn,
+        config.minutos_para_actuar,
+        config.riesgos,
     )
 
 

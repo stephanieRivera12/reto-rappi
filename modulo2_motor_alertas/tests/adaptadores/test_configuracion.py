@@ -4,13 +4,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from dotenv import dotenv_values
+from insumos import JSON_ANIDADO, JSON_ENTERO_GIGANTE
 
 from motor_alertas.adaptadores.configuracion import (
     ConfiguracionInvalida,
     cargar_configuracion,
     leer_entorno,
 )
-from motor_alertas.dominio.tipos import Modo, Percentil
+from motor_alertas.dominio.tipos import RIESGOS_TODOS_ACTIVOS, Modo, NivelRiesgo, Percentil, Riesgo
 
 RUTA_ENV_EXAMPLE = Path(__file__).resolve().parents[2] / ".env.example"
 ENTORNO_VALIDO = {
@@ -102,3 +103,55 @@ def test_el_entorno_del_proceso_gana_sobre_el_env(tmp_path, monkeypatch):
     entorno = leer_entorno(env)
     assert entorno["HORIZONTE_H"] == "2"
     assert entorno["PERCENTIL_COBERTURA"] == "p80"
+
+
+ENTORNO_SIN_NIVELES = {k: v for k, v in ENTORNO_VALIDO.items() if k != "NIVELES_RIESGO"}
+TODOS_ACTIVOS_JSON = '"MEDIO": true, "ALTO": true, "CRITICO": true'
+
+
+def test_sin_niveles_riesgo_quedan_los_cuatro_activos(raiz):
+    config = cargar_configuracion(ENTORNO_SIN_NIVELES, raiz)
+    assert config.riesgos == RIESGOS_TODOS_ACTIVOS
+
+
+def test_niveles_riesgo_con_bajo_desactivado(raiz):
+    entorno = _con(NIVELES_RIESGO='{"CRITICO": true, "ALTO": true, "MEDIO": true, "BAJO": false}')
+    config = cargar_configuracion(entorno, raiz)
+    assert config.riesgos == (
+        Riesgo(NivelRiesgo.BAJO, False),
+        Riesgo(NivelRiesgo.MEDIO, True),
+        Riesgo(NivelRiesgo.ALTO, True),
+        Riesgo(NivelRiesgo.CRITICO, True),
+    )
+
+
+@pytest.mark.parametrize(
+    ("valor", "motivo"),
+    [
+        ('{"BAJO": true', "no es un JSON válido"),
+        pytest.param(JSON_ANIDADO, "no es un JSON válido", id="anidado-que-desborda-la-pila"),
+        pytest.param(JSON_ENTERO_GIGANTE, "no es un JSON válido", id="entero-de-mas-de-4300-digitos"),
+        ("[true]", "debe ser un objeto con los niveles BAJO, MEDIO, ALTO, CRITICO"),
+        (
+            '{"BAJO": true, ' + TODOS_ACTIVOS_JSON + ', "EXTREMO": true}',
+            "nivel desconocido 'EXTREMO'",
+        ),
+        ('{"BAJO": true}', "faltan los niveles MEDIO, ALTO, CRITICO"),
+        ('{"BAJO": 1, ' + TODOS_ACTIVOS_JSON + "}", "el valor de BAJO debe ser true o false"),
+        ('{"BAJO": "true", ' + TODOS_ACTIVOS_JSON + "}", "el valor de BAJO debe ser true o false"),
+    ],
+)
+def test_niveles_riesgo_invalidos(raiz, valor, motivo):
+    with pytest.raises(ConfiguracionInvalida) as error:
+        cargar_configuracion(_con(NIVELES_RIESGO=valor), raiz)
+    assert str(error.value) == f"NIVELES_RIESGO: {motivo}"
+
+
+def test_env_con_json_entre_comillas_simples(raiz, tmp_path):
+    env = tmp_path / ".env"
+    minimas = "\n".join(f"{k}={v}" for k, v in ENTORNO_SIN_NIVELES.items())
+    env.write_text(
+        minimas + """\nNIVELES_RIESGO='{"BAJO": false, "MEDIO": true, "ALTO": true, "CRITICO": true}'\n"""
+    )
+    config = cargar_configuracion(leer_entorno(env), raiz)
+    assert Riesgo(NivelRiesgo.BAJO, False) in config.riesgos

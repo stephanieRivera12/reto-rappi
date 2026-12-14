@@ -13,6 +13,12 @@ RUTA_PARAMETROS_REAL = (
 )
 RUTA_ENV_RELATIVA = "modulo2_motor_alertas/.env"
 ENTORNO_BASE = {clave: valor or "" for clave, valor in dotenv_values(RUTA_ENV_EXAMPLE).items()}
+# Apertura repetida de corchetes: desborda la pila del decodificador (que recursiona al abrir, sin
+# necesitar los cierres) y pesa 100 KB, por debajo de los 128 KB por variable de Linux (MAX_ARG_STRLEN).
+PROFUNDIDAD_QUE_DESBORDA_LA_PILA = 100_000
+JSON_ANIDADO = "[" * PROFUNDIDAD_QUE_DESBORDA_LA_PILA
+# Un entero de más de 4300 dígitos supera el límite de conversión de Python.
+JSON_ENTERO_GIGANTE = "1" * 5_000
 
 
 def preparar_raiz(raiz: Path) -> Path:

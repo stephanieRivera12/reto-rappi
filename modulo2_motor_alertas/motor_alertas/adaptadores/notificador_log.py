@@ -22,8 +22,18 @@ PLANTILLA_RIESGO_ESCALA = (
     "Riesgo: {nivel}, antes {anterior} (ratio proyectado ~{ratio:.1f} basado en histórico)"
 )
 RIESGO_CIERRA = "Riesgo: termina la alerta"
+ETIQUETAS_NIVEL = {
+    NivelRiesgo.BAJO: "BAJO",
+    NivelRiesgo.MEDIO: "MEDIO",
+    NivelRiesgo.ALTO: "ALTO",
+    NivelRiesgo.CRITICO: "CRÍTICO",
+}
 
 ACCION_SUBIR = "Acción recomendada: subir earnings de {de:.0f} a {a:.0f} MXN en los próximos {minutos} min"
+ACCION_SUBIR_TOPE = (
+    "Acción recomendada: subir earnings de {de:.0f} a {a:.0f} MXN (tope histórico) "
+    "en los próximos {minutos} min"
+)
 ACCION_MANTENER = "Acción recomendada: mantener earnings en {de:.0f} MXN y vigilar {periodo}"
 ACCION_VOLVER = "Acción recomendada: volver earnings de {de:.0f} a {a:.0f} MXN"
 
@@ -45,17 +55,20 @@ def _riesgo(aviso: Aviso) -> str:
         return RIESGO_CIERRA
     if aviso.tipo is TipoAviso.ESCALA:
         return PLANTILLA_RIESGO_ESCALA.format(
-            nivel=aviso.nivel, anterior=aviso.nivel_anterior, ratio=aviso.ratio
+            nivel=ETIQUETAS_NIVEL[aviso.nivel],
+            anterior=ETIQUETAS_NIVEL[aviso.nivel_anterior],
+            ratio=aviso.ratio,
         )
-    return PLANTILLA_RIESGO.format(nivel=aviso.nivel, ratio=aviso.ratio)
+    return PLANTILLA_RIESGO.format(nivel=ETIQUETAS_NIVEL[aviso.nivel], ratio=aviso.ratio)
 
 
 def _accion(aviso: Aviso) -> str:
     if aviso.tipo is TipoAviso.CIERRA:
         return ACCION_VOLVER.format(de=aviso.pago_de, a=aviso.pago_a)
-    if aviso.nivel is NivelRiesgo.MEDIO:
+    if not aviso.nivel.sube_pago:
         return ACCION_MANTENER.format(de=aviso.pago_de, periodo=_periodo_a_vigilar(aviso))
-    return ACCION_SUBIR.format(de=aviso.pago_de, a=aviso.pago_a, minutos=aviso.minutos_para_actuar)
+    plantilla = ACCION_SUBIR_TOPE if aviso.nivel is NivelRiesgo.CRITICO else ACCION_SUBIR
+    return plantilla.format(de=aviso.pago_de, a=aviso.pago_a, minutos=aviso.minutos_para_actuar)
 
 
 def _secundarias(aviso: Aviso) -> str:

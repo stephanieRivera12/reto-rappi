@@ -23,8 +23,36 @@ class Percentil(StrEnum):
 
 
 class NivelRiesgo(StrEnum):
+    """Niveles en orden creciente de gravedad (el orden de declaración manda)."""
+
+    BAJO = "BAJO"
     MEDIO = "MEDIO"
     ALTO = "ALTO"
+    CRITICO = "CRITICO"
+
+    def supera(self, otro: "NivelRiesgo") -> bool:
+        """Estrictamente más grave que `otro`."""
+        niveles = tuple(NivelRiesgo)
+        return niveles.index(self) > niveles.index(otro)
+
+    @property
+    def sube_pago(self) -> bool:
+        """Solo ALTO y CRITICO suben el pago a repartidores."""
+        return self in _NIVELES_QUE_SUBEN_PAGO
+
+
+_NIVELES_QUE_SUBEN_PAGO = frozenset({NivelRiesgo.ALTO, NivelRiesgo.CRITICO})
+
+
+@dataclass(frozen=True, slots=True)
+class Riesgo:
+    """Un nivel de riesgo y si la política lo tiene activado."""
+
+    nivel: NivelRiesgo
+    activo: bool
+
+
+RIESGOS_TODOS_ACTIVOS = tuple(Riesgo(nivel, True) for nivel in NivelRiesgo)
 
 
 class TipoAviso(StrEnum):
@@ -100,6 +128,11 @@ class Politica:
     horizonte_h: int
     paso_subida_mxn: Mxn
     minutos_para_actuar: int
+    riesgos: tuple[Riesgo, ...] = RIESGOS_TODOS_ACTIVOS
+
+    def esta_activo(self, nivel: NivelRiesgo) -> bool:
+        """El nivel figura en la política y está activado."""
+        return any(r.activo for r in self.riesgos if r.nivel is nivel)
 
 
 @dataclass(frozen=True, slots=True)

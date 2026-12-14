@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from insumos import RAIZ_REPOSITORIO
+from insumos import JSON_ANIDADO, JSON_ENTERO_GIGANTE, RAIZ_REPOSITORIO
 
 pytestmark = pytest.mark.e2e
 
@@ -22,6 +22,12 @@ TIEMPO_PIP_AUDIT_S = 300
 MARCAS_DE_RED_CAIDA = ("ProxyError", "ConnectionError", "Max retries exceeded")
 ULTIMOS_CARACTERES = 400
 SIN_RED = "No se pudo consultar la base de vulnerabilidades (sin red): {detalle}"
+SALIDA_INVALIDA = 2
+NIVELES_CON_INYECCION = (
+    '{"BAJO\'); DROP TABLE alertas;--": true, "BAJO": true, "MEDIO": true, "ALTO": true, "CRITICO": true}'
+)
+SQL_TABLA_ALERTAS = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'alertas'"
+SQL_ALERTAS = "SELECT * FROM alertas ORDER BY id"
 
 
 def _renombrar_en_json(datos: dict) -> None:
@@ -61,6 +67,30 @@ def test_zona_con_comillas_se_guarda_se_lee_y_se_avisa(escenario, clima):
     assert (ZONA_CON_COMILLAS,) in escenario.consultar(escenario.bd, SQL_NOMBRES)
     segunda = escenario.correr("revisar", OPEN_METEO_URL=clima.url)
     assert segunda.returncode == 0, segunda.stderr
+
+
+def test_niveles_riesgo_con_inyeccion_sql_sale_con_2_y_la_tabla_alertas_sigue(escenario, clima):
+    escenario.correr("revisar", OPEN_METEO_URL=clima.url)
+    alertas = escenario.consultar(escenario.bd, SQL_ALERTAS)
+    proceso = escenario.correr("revisar", OPEN_METEO_URL=clima.url, NIVELES_RIESGO=NIVELES_CON_INYECCION)
+    assert proceso.returncode == SALIDA_INVALIDA
+    assert escenario.consultar(escenario.bd, SQL_TABLA_ALERTAS) == [("alertas",)]
+    assert alertas and escenario.consultar(escenario.bd, SQL_ALERTAS) == alertas
+
+
+# Un JSON anidado así desbordaba la pila del decodificador y salía con traza y código 1.
+@pytest.mark.parametrize(
+    "valor",
+    [
+        pytest.param(JSON_ANIDADO, id="anidado-que-desborda-la-pila"),
+        pytest.param(JSON_ENTERO_GIGANTE, id="entero-de-mas-de-4300-digitos"),
+    ],
+)
+def test_niveles_riesgo_inmanejable_sale_con_2_sin_traza(escenario, valor):
+    proceso = escenario.correr("revisar", NIVELES_RIESGO=valor)
+    assert proceso.returncode == SALIDA_INVALIDA
+    assert "NIVELES_RIESGO" in proceso.stderr
+    assert "Traceback" not in proceso.stderr
 
 
 def test_pip_audit_no_encuentra_vulnerabilidades():

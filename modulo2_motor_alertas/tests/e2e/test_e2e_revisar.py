@@ -1,8 +1,17 @@
 """E2E de `revisar`: repetición, vivo contra el servidor local, paso 0 y bandeja de salida."""
 
+from datetime import datetime, timedelta
+
 import pytest
-from conftest import MM_SECO, cuerpo_de_lluvia
-from servidor_clima import respuesta_json
+from conftest import MM_SECO, ZONA_HORARIA, cuerpo_de_lluvia
+from servidor_clima import celda_open_meteo, respuesta_json
+
+from motor_alertas.adaptadores.json_modulo1 import JsonModulo1
+from motor_alertas.adaptadores.sqlite.conexion import abrir
+from motor_alertas.adaptadores.sqlite.esquema import CARPETA_MIGRACIONES
+from motor_alertas.composicion import RUTA_ESQUEMA_MODULO1
+from motor_alertas.dominio.proyeccion import mm_para_ratio
+from motor_alertas.dominio.tipos import MmPorHora, Ratio
 
 pytestmark = pytest.mark.e2e
 
@@ -14,7 +23,37 @@ TEXTO_SIN_DATO = "la revisión queda sin dato"
 EVENTO_SIN_DATO = "sin_dato"
 ZONAS = 14
 FILAS_BASE_RATIO = 336
-VERSION_ESQUEMA = 2
+VERSION_ESQUEMA = 3
+HORA_CON_LLOVIZNA = "2024-03-12T15"
+RIESGO_BAJO = "Riesgo: BAJO"
+RIESGO_CRITICO = "Riesgo: CRÍTICO"
+MARCA_TOPE = "(tope histórico)"
+RIESGO_ALTO_ANTES_BAJO = "Riesgo: ALTO, antes BAJO"
+MM_EXTREMO = 200.0
+MM_LLOVIZNA = MmPorHora(0.1)
+# En horas pico ninguna zona real queda bajo el objetivo (~1.51): la zona de la prueba tiene una
+# base tranquila todo el día para que el caso no dependa de la hora a la que corre.
+ZONA_QUE_ESCALA = "Centro"
+BASE_TRANQUILA = 0.5
+HORAS_DEL_DIA = 24
+# Entre el corte 1.8 y ~3.73 (donde el pago pasaría el tope): ALTO lejos de los bordes.
+RATIO_ALTO = Ratio(2.5)
+HORAS_CON_LLUVIA = 3
+VERSION_PREVIA = 2
+MIGRACIONES_HASTA_V2 = "00[12]_*.sql"
+ZONA_CON_ALERTA_VIEJA = "Centro"
+SQL_ZONA_VIEJA = (
+    "INSERT INTO zonas (nombre, lat, lon, poligono_wkt, pendiente_pico_mm_h, pendiente_fuera_pico_mm_h) "
+    "VALUES (?, 0, 0, 'POINT (0 0)', 0, 0)"
+)
+SQL_ALERTA_VIEJA = (
+    "INSERT INTO alertas (zona_id, nivel, estado, mm_h, ratio_proyectado, earnings_mxn, "
+    "abierta_en, actualizada_en) VALUES (1, 'ALTO', 'abierta', 5.0, 2.0, 75, '2024-03-12T19:30', '2024-03-12T19:30')"
+)
+SQL_ABIERTA_DE_LA_ZONA = (
+    "SELECT a.id FROM alertas a JOIN zonas z ON z.id = a.zona_id "
+    "WHERE a.estado = 'abierta' AND z.nombre = '{zona}'"
+)
 SQL_ZONAS = "SELECT COUNT(*) FROM zonas"
 SQL_BASE = "SELECT COUNT(*) FROM base_ratio"
 SQL_VERSION = "PRAGMA user_version"
@@ -123,3 +162,76 @@ def test_reinicio_a_mitad_de_tormenta_conserva_alertas_y_despacha_el_pendiente_u
     assert ZONA_DEL_PENDIENTE not in tercera.stdout
     assert escenario.consultar(escenario.bd, SQL_ABIERTAS) == abiertas
     assert _cuenta(escenario, SQL_PENDIENTES) == 0
+
+
+def _proximas_horas() -> list[datetime]:
+    """La hora objetivo y las siguientes: cubren el cambio de hora entre dos corridas."""
+    actual = datetime.now(ZONA_HORARIA).replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    return [actual + timedelta(hours=h) for h in range(1, HORAS_CON_LLUVIA + 1)]
+
+
+def _lluvia_en(zonas, elegida: str, mm_por_hora) -> list[dict]:
+    """Respuesta con lluvia `mm_por_hora(hora)` solo en la zona `elegida`; las demás secas."""
+    horas = _proximas_horas()
+    return [
+        celda_open_meteo(z.lat, z.lon, {h: mm_por_hora(h) if z.nombre == elegida else MM_SECO for h in horas})
+        for z in zonas
+    ]
+
+
+def _base_tranquila(datos: dict) -> None:
+    funcion = datos["zonas"][ZONA_QUE_ESCALA]["funcion_ratio"]
+    funcion["base_por_hora"] = {str(hora): BASE_TRANQUILA for hora in range(HORAS_DEL_DIA)}
+
+
+def test_revisar_en_repeticion_con_llovizna_avisa_bajo(escenario):
+    proceso = escenario.correr("revisar", MODO="repeticion", FECHA_REPETICION=HORA_CON_LLOVIZNA)
+    assert proceso.returncode == 0, proceso.stderr
+    assert RIESGO_BAJO in proceso.stdout
+
+
+def test_revisar_con_lluvia_fuerte_avisa_critico(escenario, clima, zonas_excel):
+    zona = zonas_excel[0].nombre
+    clima.programar(respuesta_json(_lluvia_en(zonas_excel, zona, lambda _: MM_EXTREMO)))
+    proceso = escenario.correr("revisar", OPEN_METEO_URL=clima.url)
+    assert proceso.returncode == 0, proceso.stderr
+    assert f"Zona: {zona}" in proceso.stdout
+    assert RIESGO_CRITICO in proceso.stdout
+    assert MARCA_TOPE in proceso.stdout
+
+
+def test_misma_zona_escala_de_bajo_a_alto(escenario, clima, zonas_excel):
+    parametros = escenario.copiar_json(_base_tranquila)
+    escenario.apuntar_a(RUTA_PARAMETROS_MODULO1=parametros)
+    funcion = JsonModulo1(parametros, RUTA_ESQUEMA_MODULO1).leer().funciones[ZONA_QUE_ESCALA]
+    zona = ZONA_QUE_ESCALA
+    clima.programar(respuesta_json(_lluvia_en(zonas_excel, zona, lambda _: MM_LLOVIZNA)))
+    primera = escenario.correr("revisar", OPEN_METEO_URL=clima.url)
+    clima.programar(
+        respuesta_json(_lluvia_en(zonas_excel, zona, lambda h: mm_para_ratio(funcion, h, RATIO_ALTO)))
+    )
+    segunda = escenario.correr("revisar", OPEN_METEO_URL=clima.url)
+    assert primera.returncode == segunda.returncode == 0, primera.stderr + segunda.stderr
+    assert f"Zona: {zona}" in primera.stdout and RIESGO_BAJO in primera.stdout
+    assert f"Zona: {zona}" in segunda.stdout and RIESGO_ALTO_ANTES_BAJO in segunda.stdout
+    assert len(escenario.consultar(escenario.bd, SQL_ABIERTA_DE_LA_ZONA.format(zona=zona))) == 1
+
+
+def _base_en_version_2_con_alerta_abierta(escenario) -> None:
+    conexion = abrir(escenario.bd)
+    for archivo in sorted(CARPETA_MIGRACIONES.glob(MIGRACIONES_HASTA_V2)):
+        conexion.executescript(archivo.read_text(encoding="utf-8"))
+    conexion.execute(f"PRAGMA user_version = {VERSION_PREVIA}")
+    with conexion:
+        conexion.execute(SQL_ZONA_VIEJA, (ZONA_CON_ALERTA_VIEJA,))
+        conexion.execute(SQL_ALERTA_VIEJA)
+    conexion.close()
+
+
+def test_base_en_version_2_migra_al_arrancar(escenario, clima):
+    _base_en_version_2_con_alerta_abierta(escenario)
+    antes = escenario.consultar(escenario.bd, SQL_ABIERTA_DE_LA_ZONA.format(zona=ZONA_CON_ALERTA_VIEJA))
+    proceso = escenario.correr("revisar", OPEN_METEO_URL=clima.url)
+    assert proceso.returncode == 0, proceso.stderr
+    assert _cuenta(escenario, SQL_VERSION) == VERSION_ESQUEMA
+    assert escenario.consultar(escenario.bd, SQL_ABIERTA_DE_LA_ZONA.format(zona=ZONA_CON_ALERTA_VIEJA)) == antes

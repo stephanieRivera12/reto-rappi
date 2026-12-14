@@ -18,12 +18,12 @@ from motor_alertas.dominio.tipos import (
 )
 
 MOTIVO_ABRE = "sin alerta abierta y el nivel proyectado es de riesgo"
-MOTIVO_ESCALA = "la alerta MEDIO pasa a ALTO"
+MOTIVO_ESCALA = "el nivel de riesgo sube"
 MOTIVO_SUBE = "el pago recomendado sube el paso completo o más"
-MOTIVO_CIERRA_ALTO = "la lluvia terminó en todo el horizonte; vuelve el pago normal"
-MOTIVO_CIERRA_MEDIO = "la lluvia terminó; nunca se subió el pago"
+MOTIVO_CIERRA_CON_PAGO = "la lluvia terminó en todo el horizonte; vuelve el pago normal"
+MOTIVO_CIERRA_SIN_PAGO = "la lluvia terminó; nunca se subió el pago"
 MOTIVO_SUBE_MENOS_DEL_PASO = "el pago sube menos que el paso; no se vuelve a avisar"
-MOTIVO_SIN_CAMBIO = "el pago no baja ni ALTO regresa a MEDIO mientras siga lloviendo"
+MOTIVO_SIN_CAMBIO = "el nivel y el pago no bajan mientras siga lloviendo"
 MOTIVO_SIN_RIESGO = "sin alerta abierta y sin nivel de riesgo"
 
 
@@ -39,9 +39,9 @@ class ContextoDecision:
 
 
 def _earnings(abierta: Alerta) -> Mxn:
-    """Earnings de una alerta ALTO; una ALTO sin earnings no existe."""
+    """Earnings de una alerta que sube el pago; sin earnings no existe."""
     if abierta.earnings_mxn is None:
-        raise ValueError(f"alerta ALTO sin earnings en {abierta.zona}")
+        raise ValueError(f"alerta {abierta.nivel.value} sin earnings en {abierta.zona}")
     return abierta.earnings_mxn
 
 
@@ -49,11 +49,11 @@ def _sin_alerta_con_nivel(abierta: Alerta | None, ctx: ContextoDecision) -> bool
     return abierta is None and ctx.proyeccion.nivel is not None
 
 
-def _medio_a_alto(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
+def _sube_de_nivel(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
     return (
         abierta is not None
-        and abierta.nivel is NivelRiesgo.MEDIO
-        and ctx.proyeccion.nivel is NivelRiesgo.ALTO
+        and ctx.proyeccion.nivel is not None
+        and ctx.proyeccion.nivel.supera(abierta.nivel)
     )
 
 
@@ -71,16 +71,12 @@ def _pago_sube_el_paso(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
     return ctx.proyeccion.pago >= _earnings(abierta) + ctx.politica.paso_subida_mxn
 
 
-def _alto_con_seca(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
-    return (
-        abierta is not None and abierta.nivel is NivelRiesgo.ALTO and ctx.proyeccion.es_seca
-    )
+def _con_pago_y_seca(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
+    return abierta is not None and abierta.nivel.sube_pago and ctx.proyeccion.es_seca
 
 
-def _medio_con_seca(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
-    return (
-        abierta is not None and abierta.nivel is NivelRiesgo.MEDIO and ctx.proyeccion.es_seca
-    )
+def _sin_pago_y_seca(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
+    return abierta is not None and not abierta.nivel.sube_pago and ctx.proyeccion.es_seca
 
 
 def _con_alerta(abierta: Alerta | None, ctx: ContextoDecision) -> bool:
@@ -141,16 +137,19 @@ def _abrir(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
     return Decision(p.zona, Accion.ABRIR, p, alerta, aviso, MOTIVO_ABRE)
 
 
+def _pago_previo(abierta: Alerta, ctx: ContextoDecision) -> Mxn:
+    """Lo que cobra hoy la zona: el earnings de la alerta o el pago normal."""
+    if abierta.earnings_mxn is None:
+        return redondear_mxn(ctx.pago_normal)
+    return abierta.earnings_mxn
+
+
 def _escalar(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
     p = ctx.proyeccion
     datos = _DatosAviso(
-        TipoAviso.ESCALA,
-        NivelRiesgo.ALTO,
-        redondear_mxn(ctx.pago_normal),
-        p.pago,
-        nivel_anterior=NivelRiesgo.MEDIO,
+        TipoAviso.ESCALA, p.nivel, _pago_previo(abierta, ctx), p.pago, nivel_anterior=abierta.nivel
     )
-    alerta = _actualizada(abierta, ctx, NivelRiesgo.ALTO)
+    alerta = _actualizada(abierta, ctx, p.nivel)
     return Decision(p.zona, Accion.ESCALAR, p, alerta, _aviso(ctx, datos), MOTIVO_ESCALA)
 
 
@@ -161,17 +160,19 @@ def _subir(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
     return Decision(p.zona, Accion.SUBIR, p, alerta, _aviso(ctx, datos), MOTIVO_SUBE)
 
 
-def _cerrar_alto(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
+def _cerrar_con_aviso(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
     p = ctx.proyeccion
     datos = _DatosAviso(
-        TipoAviso.CIERRA, NivelRiesgo.ALTO, _earnings(abierta), redondear_mxn(ctx.pago_normal)
+        TipoAviso.CIERRA, abierta.nivel, _earnings(abierta), redondear_mxn(ctx.pago_normal)
     )
-    return Decision(p.zona, Accion.CERRAR, p, abierta, _aviso(ctx, datos), MOTIVO_CIERRA_ALTO)
+    return Decision(
+        p.zona, Accion.CERRAR, p, abierta, _aviso(ctx, datos), MOTIVO_CIERRA_CON_PAGO
+    )
 
 
-def _cerrar_medio(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
+def _cerrar_sin_aviso(abierta: Alerta | None, ctx: ContextoDecision) -> Decision:
     p = ctx.proyeccion
-    return Decision(p.zona, Accion.CERRAR, p, abierta, None, MOTIVO_CIERRA_MEDIO)
+    return Decision(p.zona, Accion.CERRAR, p, abierta, None, MOTIVO_CIERRA_SIN_PAGO)
 
 
 def _nada_con(motivo: str) -> Callable[[Alerta | None, ContextoDecision], Decision]:
@@ -190,10 +191,10 @@ Regla = tuple[
 # Orden = prioridad: gana la primera condición que se cumple.
 REGLAS: tuple[Regla, ...] = (
     (_sin_alerta_con_nivel, _abrir),
-    (_medio_a_alto, _escalar),
+    (_sube_de_nivel, _escalar),
     (_pago_sube_el_paso, _subir),
-    (_alto_con_seca, _cerrar_alto),
-    (_medio_con_seca, _cerrar_medio),
+    (_con_pago_y_seca, _cerrar_con_aviso),
+    (_sin_pago_y_seca, _cerrar_sin_aviso),
     (_alto_con_alto, _nada_con(MOTIVO_SUBE_MENOS_DEL_PASO)),
     (_con_alerta, _nada_con(MOTIVO_SIN_CAMBIO)),
     (_siempre, _nada_con(MOTIVO_SIN_RIESGO)),

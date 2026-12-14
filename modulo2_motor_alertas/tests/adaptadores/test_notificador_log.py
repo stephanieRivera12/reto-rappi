@@ -150,3 +150,59 @@ def test_grupo_de_dos_zonas_un_solo_mensaje(caplog):
     assert len(caplog.records) == 1
     bloques = caplog.records[0].getMessage().split("\n\n")
     assert [b.splitlines()[0] for b in bloques] == ["Zona: Santiago", "Zona: San Pedro"]
+
+
+def test_bajo_se_redacta_como_vigilar():
+    aviso = _aviso(nivel=NivelRiesgo.BAJO, ratio=Ratio(1.3), pago_a=None)
+    lineas = _texto(aviso).splitlines()
+    assert lineas[2] == "Riesgo: BAJO (ratio proyectado ~1.3 basado en histórico)"
+    assert lineas[3] == "Acción recomendada: mantener earnings en 55 MXN y vigilar la próxima hora"
+
+
+def test_critico_dice_critico_con_acento_y_tope():
+    aviso = _aviso(nivel=NivelRiesgo.CRITICO, ratio=Ratio(4.1), pago_a=Mxn(97.0))
+    lineas = _texto(aviso).splitlines()
+    assert lineas[2] == "Riesgo: CRÍTICO (ratio proyectado ~4.1 basado en histórico)"
+    assert lineas[3] == (
+        "Acción recomendada: subir earnings de 55 a 97 MXN (tope histórico) en los próximos 30 min"
+    )
+
+
+def test_escala_de_alto_a_critico():
+    aviso = _aviso(
+        tipo=TipoAviso.ESCALA,
+        nivel=NivelRiesgo.CRITICO,
+        nivel_anterior=NivelRiesgo.ALTO,
+        ratio=Ratio(4.1),
+        pago_de=Mxn(74.0),
+        pago_a=Mxn(97.0),
+    )
+    lineas = _texto(aviso).splitlines()
+    assert lineas[2] == "Riesgo: CRÍTICO, antes ALTO (ratio proyectado ~4.1 basado en histórico)"
+    assert lineas[3] == (
+        "Acción recomendada: subir earnings de 74 a 97 MXN (tope histórico) en los próximos 30 min"
+    )
+
+
+def test_escala_de_bajo_a_medio_solo_vigila_sin_pago():
+    aviso = _aviso(
+        tipo=TipoAviso.ESCALA,
+        nivel=NivelRiesgo.MEDIO,
+        nivel_anterior=NivelRiesgo.BAJO,
+        ratio=Ratio(1.7),
+        pago_a=None,
+    )
+    lineas = _texto(aviso).splitlines()
+    assert lineas[2] == "Riesgo: MEDIO, antes BAJO (ratio proyectado ~1.7 basado en histórico)"
+    assert lineas[3] == "Acción recomendada: mantener earnings en 55 MXN y vigilar la próxima hora"
+
+
+def test_cierra_critico():
+    aviso = _aviso(
+        tipo=TipoAviso.CIERRA,
+        nivel=NivelRiesgo.CRITICO,
+        pago_de=Mxn(97.0),
+        pago_a=Mxn(55.0),
+        secundarias=(),
+    )
+    assert _texto(aviso).splitlines()[3] == "Acción recomendada: volver earnings de 97 a 55 MXN"

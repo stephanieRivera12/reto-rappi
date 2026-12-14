@@ -116,9 +116,15 @@ def test_resumen_ya_enviado_no_se_repite():
     )
     e = Escenario(memoria=MemoriaEnLista((previo,)))
     e.resumir.si_toca()
-    e.resumir.enviar(HOY)
+    assert e.resumir.enviar(HOY) is False
     assert e.canal.publicados == []
     assert e.redactor.solicitudes == []
+
+
+def test_enviar_dice_si_publico_el_resumen():
+    e = Escenario()
+    assert e.resumir.enviar(HOY) is True
+    assert e.resumir.enviar(HOY) is False
 
 
 def test_resumen_sin_alertas_envia_sin_alertas():

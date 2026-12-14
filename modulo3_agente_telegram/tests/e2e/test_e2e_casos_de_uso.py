@@ -177,6 +177,17 @@ def test_resumen_por_fecha(escenario, telegram):
     assert [e["fecha"] for e in escenario.eventos(escenario.log_repeticion, EVENTO_RESUMEN)] == [FECHA_DEMO]
 
 
+def test_resumen_por_fecha_ya_enviado_lo_dice(escenario, telegram):
+    escenario.correr("resumen", "--fecha", FECHA_DEMO, **EN_REPETICION)
+    antes = len(textos_enviados(telegram))
+
+    proceso = escenario.correr("resumen", "--fecha", FECHA_DEMO, **EN_REPETICION)
+
+    assert proceso.returncode == SALIDA_OK, proceso.stderr
+    assert f"el resumen del {FECHA_DEMO} ya se envió" in proceso.stdout.splitlines()
+    assert len(textos_enviados(telegram)) == antes
+
+
 def test_probar_ok(escenario, gemini, telegram):
     proceso = escenario.correr("probar")
 

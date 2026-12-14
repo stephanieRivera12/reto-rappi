@@ -68,10 +68,12 @@ class ResumirDia:
             detalle = {"fecha": hoy.isoformat(), "error": type(error).__name__}
             self._anotar_evento(EVENTO_RESUMEN_FALLIDO, detalle)
 
-    def enviar(self, fecha: date) -> None:
-        """Lanza `PublicacionFallida` sin anotar nada, para reintentar en el siguiente ciclo."""
+    def enviar(self, fecha: date) -> bool:
+        """True si lo publicó; False si ya se había enviado.
+
+        Lanza `PublicacionFallida` sin anotar nada, para reintentar en el siguiente ciclo."""
         if self._d.memoria.resumen_enviado(fecha):
-            return
+            return False
         impacto = self._impacto(fecha)
         texto, origen = self._redactar(impacto)
         id_mensaje = self._d.canal.publicar(texto)
@@ -80,6 +82,7 @@ class ResumirDia:
             EVENTO_RESUMEN_ENVIADO,
             {"fecha": fecha.isoformat(), "origen_texto": origen.value, "id_mensaje_canal": id_mensaje},
         )
+        return True
 
     def _impacto(self, fecha: date) -> ImpactoDia:
         alertas = self._d.alertas.del_dia(fecha)

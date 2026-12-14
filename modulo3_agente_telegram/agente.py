@@ -73,6 +73,7 @@ PLANTILLA_OK = "{servicio}: ok"
 PLANTILLA_OK_MODELO = "{servicio}: ok ({modelo})"
 PLANTILLA_FALLO = "{servicio}: falló ({motivo})"
 NOMBRE_GEMINI = "Gemini"
+PLANTILLA_RESUMEN_YA_ENVIADO = "el resumen del {fecha} ya se envió"
 ConstruirAgente = Callable[[Configuracion, ConfiguracionAgente, Reloj | None], Agente]
 
 
@@ -158,7 +159,8 @@ def resumen(fecha: date, fabrica: _Fabrica) -> int:
     _exigir_fecha_con_datos(fecha, fabrica.config)
     agente = fabrica(fabrica.config)
     alertas.informar_preparacion(agente.servicio.arrancar())
-    agente.resumir.enviar(fecha)
+    if not agente.resumir.enviar(fecha):
+        print(PLANTILLA_RESUMEN_YA_ENVIADO.format(fecha=fecha.isoformat()))
     return SALIDA_OK
 
 

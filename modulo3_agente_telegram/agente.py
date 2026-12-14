@@ -1,0 +1,200 @@
+"""CLI del Módulo 3: `servir`, `revisar`, `repetir`, `resumen` y `probar`.
+
+Los mismos flujos y códigos de salida del Módulo 2, con los avisos redactados por el agente:
+0 todo bien; 1 la revisión no tuvo dato, el canal no publicó o `probar` encontró un fallo;
+2 configuración o paso 0 inválidos; 3 falló la base de datos o el disco durante la operación.
+"""
+
+import argparse
+import sqlite3
+import sys
+from collections.abc import Callable, Iterator, Sequence
+from datetime import date, datetime
+from pathlib import Path
+
+# Ejecutado como script (`uv run python modulo3_agente_telegram/agente.py`) solo su carpeta está en
+# `sys.path`; el Módulo 2 se usa como librería, igual que en las pruebas (`pythonpath` de pytest).
+RUTA_MODULO2 = Path(__file__).resolve().parents[1] / "modulo2_motor_alertas"
+sys.path.append(str(RUTA_MODULO2))
+
+import alertas  # noqa: E402
+from agente_telegram.adaptadores.configuracion import (  # noqa: E402
+    Canal,
+    ConfiguracionAgente,
+    cargar_configuracion_agente,
+)
+from agente_telegram.composicion import Agente, configurar_logging_agente, construir_agente  # noqa: E402
+from agente_telegram.dominio.tipos import SolicitudRedaccion, TextoMensaje, TipoSolicitud  # noqa: E402
+from agente_telegram.puertos import PublicacionFallida, RedaccionFallida  # noqa: E402
+from motor_alertas.adaptadores.configuracion import (  # noqa: E402
+    Configuracion,
+    ConfiguracionInvalida,
+    cargar_configuracion,
+    leer_entorno,
+)
+from motor_alertas.composicion import RAIZ_REPOSITORIO, Servicio  # noqa: E402
+from motor_alertas.puertos import ReferenciaInvalida, Reloj  # noqa: E402
+
+SALIDA_OK = alertas.SALIDA_OK
+SALIDA_FALLO = alertas.SALIDA_SIN_DATO
+SALIDA_INVALIDA = alertas.SALIDA_INVALIDA
+SALIDA_ERROR_OPERACION = alertas.SALIDA_ERROR_OPERACION
+RUTA_ENV_MOTOR = "modulo2_motor_alertas/.env"
+RUTA_ENV_AGENTE = "modulo3_agente_telegram/.env"
+COMANDO_SERVIR = alertas.COMANDO_SERVIR
+COMANDO_REVISAR = alertas.COMANDO_REVISAR
+COMANDO_REPETIR = alertas.COMANDO_REPETIR
+COMANDO_RESUMEN = "resumen"
+COMANDO_PROBAR = "probar"
+FORMATO_FECHA_RESUMEN = "%Y-%m-%d"
+AYUDA_FECHA_RESUMEN = "AAAA-MM-DD"
+MENSAJE_PRUEBA = TextoMensaje("✅ Prueba del agente de alertas Rappi: Telegram conectado")
+# Un cierre: la redacción más corta posible con el prompt de alerta.
+SOLICITUD_PRUEBA = SolicitudRedaccion(
+    TipoSolicitud.ALERTA,
+    {
+        "tipo": "alerta",
+        "bloques": [
+            {"zona": "Prueba", "aviso": "cierra", "nivel": "ALTO", "accion": "volver",
+             "pago_de": "78", "pago_a": "55"}
+        ],
+    },
+    (),
+)
+NOMBRE_CANAL = {Canal.TELEGRAM: "Telegram", Canal.CONSOLA: "Consola"}
+PLANTILLA_OK = "{servicio}: ok"
+PLANTILLA_OK_MODELO = "{servicio}: ok ({modelo})"
+PLANTILLA_FALLO = "{servicio}: falló ({motivo})"
+NOMBRE_GEMINI = "Gemini"
+ConstruirAgente = Callable[[Configuracion, ConfiguracionAgente, Reloj | None], Agente]
+
+
+def _fecha_del_argumento(texto: str) -> date:
+    try:
+        return datetime.strptime(texto, FORMATO_FECHA_RESUMEN).date()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{texto}' no tiene formato {AYUDA_FECHA_RESUMEN}") from None
+
+
+def _armar_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="agente.py")
+    comandos = parser.add_subparsers(dest="comando", required=True)
+    servir = comandos.add_parser(COMANDO_SERVIR, help="revisa cada FRECUENCIA_MIN minutos")
+    servir.add_argument("--ciclos", type=int, default=None, help=alertas.AYUDA_CICLOS)
+    comandos.add_parser(COMANDO_REVISAR, help="hace una revisión y termina")
+    repetir = comandos.add_parser(COMANDO_REPETIR, help="repite horas de marzo de 2024")
+    repetir.add_argument("--desde", type=alertas.hora_del_argumento, required=True, help=alertas.AYUDA_FECHA)
+    repetir.add_argument("--hasta", type=alertas.hora_del_argumento, required=True, help=alertas.AYUDA_FECHA)
+    resumen = comandos.add_parser(COMANDO_RESUMEN, help="envía el resumen de un día")
+    resumen.add_argument("--fecha", type=_fecha_del_argumento, required=True, help=AYUDA_FECHA_RESUMEN)
+    comandos.add_parser(COMANDO_PROBAR, help="prueba Telegram y Gemini antes de la demo")
+    return parser
+
+
+class _Fabrica:
+    """Adapta `construir_agente` a la firma que esperan los flujos del Módulo 2 y guarda el agente."""
+
+    def __init__(self, config_agente: ConfiguracionAgente, construir: ConstruirAgente) -> None:
+        self._config_agente = config_agente
+        self._construir = construir
+        self.agente: Agente | None = None
+
+    def __call__(self, config: Configuracion, reloj: Reloj | None = None) -> Servicio:
+        self.agente = self._construir(config, self._config_agente, reloj)
+        return self.agente.servicio
+
+
+def fechas_del_rango(desde: datetime, hasta: datetime) -> Iterator[date]:
+    return (date.fromordinal(dia) for dia in range(desde.toordinal(), hasta.toordinal() + 1))
+
+
+def repetir(config: Configuracion, argumentos: argparse.Namespace, fabrica: _Fabrica) -> int:
+    """Lo del Módulo 2 y, al final, el resumen de cada fecha del rango (spec §5)."""
+    codigo = alertas.repetir(config, argumentos.desde, argumentos.hasta, fabrica)
+    for fecha in fechas_del_rango(argumentos.desde, argumentos.hasta):
+        fabrica.agente.resumir.enviar(fecha)
+    return codigo
+
+
+def resumen(config: Configuracion, fecha: date, fabrica: _Fabrica) -> int:
+    servicio = fabrica(config)
+    alertas.informar_preparacion(servicio.arrancar())
+    fabrica.agente.resumir.enviar(fecha)
+    return SALIDA_OK
+
+
+def _probar_canal(agente: Agente, nombre: str) -> bool:
+    try:
+        agente.canal.publicar(MENSAJE_PRUEBA)
+    except PublicacionFallida as error:
+        print(PLANTILLA_FALLO.format(servicio=nombre, motivo=error))
+        return False
+    print(PLANTILLA_OK.format(servicio=nombre))
+    return True
+
+
+def _probar_redactor(agente: Agente) -> bool:
+    try:
+        redaccion = agente.redactor.redactar(SOLICITUD_PRUEBA)
+    except RedaccionFallida as error:
+        print(PLANTILLA_FALLO.format(servicio=NOMBRE_GEMINI, motivo=error))
+        return False
+    print(PLANTILLA_OK_MODELO.format(servicio=NOMBRE_GEMINI, modelo=redaccion.modelo))
+    return True
+
+
+def probar(config: Configuracion, config_agente: ConfiguracionAgente, fabrica: _Fabrica) -> int:
+    """Prueba los dos servicios aunque el primero falle; no toca la base."""
+    fabrica(config)
+    resultados = (
+        _probar_canal(fabrica.agente, NOMBRE_CANAL[config_agente.canal]),
+        _probar_redactor(fabrica.agente),
+    )
+    return SALIDA_OK if all(resultados) else SALIDA_FALLO
+
+
+def _ejecutar(
+    argumentos: argparse.Namespace, config: Configuracion, config_agente: ConfiguracionAgente,
+    construir: ConstruirAgente,
+) -> int:
+    configurar_logging_agente(config)
+    fabrica = _Fabrica(config_agente, construir)
+    comandos = {
+        COMANDO_SERVIR: lambda: alertas.servir(config, argumentos.ciclos, fabrica),
+        COMANDO_REVISAR: lambda: alertas.revisar(config, fabrica),
+        COMANDO_REPETIR: lambda: repetir(config, argumentos, fabrica),
+        COMANDO_RESUMEN: lambda: resumen(config, argumentos.fecha, fabrica),
+        COMANDO_PROBAR: lambda: probar(config, config_agente, fabrica),
+    }
+    return comandos[argumentos.comando]()
+
+
+def _entorno() -> dict[str, str]:
+    """Los dos `.env`; el del agente pisa al del motor y las variables del proceso ganan a ambos."""
+    return {
+        **leer_entorno(RAIZ_REPOSITORIO / RUTA_ENV_MOTOR),
+        **leer_entorno(RAIZ_REPOSITORIO / RUTA_ENV_AGENTE),
+    }
+
+
+def main(argumentos: Sequence[str] | None = None, construir: ConstruirAgente = construir_agente) -> int:
+    leidos = _armar_parser().parse_args(argumentos)
+    try:
+        alertas.verificar_rango(leidos)
+        entorno = _entorno()
+        config = cargar_configuracion(entorno, RAIZ_REPOSITORIO)
+        config_agente = cargar_configuracion_agente(entorno)
+        return _ejecutar(leidos, config, config_agente, construir)
+    except (ConfiguracionInvalida, ReferenciaInvalida) as error:
+        print(alertas.en_una_linea(error), file=sys.stderr)
+        return SALIDA_INVALIDA
+    except PublicacionFallida as error:
+        print(alertas.en_una_linea(error), file=sys.stderr)
+        return SALIDA_FALLO
+    except (sqlite3.Error, OSError) as error:
+        print(alertas.en_una_linea(error), file=sys.stderr)
+        return SALIDA_ERROR_OPERACION
+
+
+if __name__ == "__main__":
+    sys.exit(main())

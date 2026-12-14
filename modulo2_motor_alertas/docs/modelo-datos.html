@@ -6220,7 +6220,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / LÁMINA 04">
-      <svg viewBox="0 0 727 1004" role="img" lang="es" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="standard" data-erd-ui="cards" data-reader-fit="intrinsic-height" data-reader-min-text="7.5">
+      <svg viewBox="0 0 727 1084" role="img" lang="es" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="standard" data-erd-ui="cards" data-reader-fit="intrinsic-height" data-reader-min-text="7.5">
         <title id="archify-diagram-title">Módulo 2 · modelo de datos del motor de alertas (SQLite, 6 tablas)</title>
         <desc id="archify-diagram-description">Un diagrama de entidad-relación generado por Archify.</desc>
         <!-- Definitions -->
@@ -6307,13 +6307,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <!-- Domain bands (behind the routes so a channel is never washed out) -->
         <g data-domain-band="referencia (Módulo 1)" class="er-hue-database">
-          <rect x="20" y="22" width="277" height="910" rx="12" class="c-lane er-band" stroke-width="1"/>
+          <rect x="20" y="22" width="277" height="990" rx="12" class="c-lane er-band" stroke-width="1"/>
           <rect x="28" y="15" width="145" height="15" rx="7.5" class="c-mask"/>
           <rect x="28" y="15" width="145" height="15" rx="7.5" class="er-band-pill"/>
           <text data-domain-label="" x="35" y="25.6" class="t-muted er-band-label" font-size="9" font-weight="700">referencia (Módulo 1)</text>
         </g>
         <g data-domain-band="operación" class="er-hue-frontend">
-          <rect x="451" y="22" width="264" height="478" rx="12" class="c-lane er-band" stroke-width="1"/>
+          <rect x="451" y="22" width="264" height="558" rx="12" class="c-lane er-band" stroke-width="1"/>
           <rect x="459" y="15" width="70" height="15" rx="7.5" class="c-mask"/>
           <rect x="459" y="15" width="70" height="15" rx="7.5" class="er-band-pill"/>
           <text data-domain-label="" x="466" y="25.6" class="t-muted er-band-label" font-size="9" font-weight="700">operación</text>
@@ -6323,20 +6323,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
              to the shared side, so a cardinality glyph that reaches further out
              has to stay readable over it, and the ring's mask has to be able to
              punch through) -->
-        <path data-er-trunk="" data-composition-points="134.5,212;158.5,212" d="M 134.5 212 L 158.5 212" class="a-default" stroke-width="1.5"/>
+        <path data-er-trunk="" data-composition-points="134.5,232;158.5,232" d="M 134.5 232 L 158.5 232" class="a-default" stroke-width="1.5"/>
 
         <!-- Relationship paths (before entities for correct z-order) -->
-        <path data-edge-from="base_ratio" data-edge-to="zonas" data-edge-label="24 horas por zona" data-edge-key="0" data-edge-id="base_zona" data-er-ends="many one" data-composition-points="158.5,316;158.5,212;134.5,212;134.5,196" d="M 158.5 316 L 158.5 212 M 134.5 212 L 134.5 196" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.5" marker-start="url(#er-many-start)" marker-end="url(#er-one-end)"/>
-        <path data-edge-from="zonas_secundarias" data-edge-to="zonas" data-edge-label="de la zona" data-edge-key="1" data-edge-id="sec_zona" data-er-ends="many one optional" data-composition-points="278.5,570;309,570;309,134;285,134" d="M 278.5 570 L 301 570 Q 309 570 309 562 L 309 142 Q 309 134 301 134 L 285 134" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-start="url(#er-many-optional-start)" marker-end="url(#er-one-end)"/>
-        <path data-edge-from="zonas_secundarias" data-edge-to="zonas" data-edge-label="a monitorear" data-edge-key="2" data-edge-id="sec_vecina" data-er-ends="many one optional" data-composition-points="278.5,554;309,554;309,102;285,102" d="M 278.5 554 L 301 554 Q 309 554 309 546 L 309 110 Q 309 102 301 102 L 285 102" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.5" marker-start="url(#er-many-optional-start)" marker-end="url(#er-one-end)"/>
-        <path data-edge-from="alertas" data-edge-to="zonas" data-edge-label="una abierta por zona" data-edge-key="3" data-edge-id="alerta_zona" data-er-ends="many one optional" data-composition-points="463,158;374,158;374,118;285,118" d="M 463 158 L 382 158 Q 374 158 374 150 L 374 126 Q 374 118 366 118 L 285 118" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.5" marker-start="url(#er-many-optional-start)" marker-end="url(#er-one-end)"/>
+        <path data-edge-from="base_ratio" data-edge-to="zonas" data-edge-label="24 horas por zona" data-edge-key="0" data-edge-id="base_zona" data-er-ends="many one" data-composition-points="158.5,316;158.5,232;134.5,232;134.5,216" d="M 158.5 316 L 158.5 232 M 134.5 232 L 134.5 216" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.5" marker-start="url(#er-many-start)" marker-end="url(#er-one-end)"/>
+        <path data-edge-from="zonas_secundarias" data-edge-to="zonas" data-edge-label="de la zona" data-edge-key="1" data-edge-id="sec_zona" data-er-ends="many one optional" data-composition-points="278.5,650;309,650;309,144;285,144" d="M 278.5 650 L 301 650 Q 309 650 309 642 L 309 152 Q 309 144 301 144 L 285 144" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-start="url(#er-many-optional-start)" marker-end="url(#er-one-end)"/>
+        <path data-edge-from="zonas_secundarias" data-edge-to="zonas" data-edge-label="a monitorear" data-edge-key="2" data-edge-id="sec_vecina" data-er-ends="many one optional" data-composition-points="278.5,634;309,634;309,112;285,112" d="M 278.5 634 L 301 634 Q 309 634 309 626 L 309 120 Q 309 112 301 112 L 285 112" class="a-default" data-animate="edge" style="--step:2" stroke-width="1.5" marker-start="url(#er-many-optional-start)" marker-end="url(#er-one-end)"/>
+        <path data-edge-from="alertas" data-edge-to="zonas" data-edge-label="una abierta por zona" data-edge-key="3" data-edge-id="alerta_zona" data-er-ends="many one optional" data-composition-points="463,158;374,158;374,128;285,128" d="M 463 158 L 382 158 Q 374 158 374 150 L 374 136 Q 374 128 366 128 L 285 128" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.5" marker-start="url(#er-many-optional-start)" marker-end="url(#er-one-end)"/>
         <path data-edge-from="mensajes" data-edge-to="alertas" data-edge-label="abre, sube, escala, cierra" data-edge-key="4" data-edge-id="mensaje_alerta" data-er-ends="many one" data-composition-points="583,316;583,276" d="M 583 316 L 583 276" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.5" marker-start="url(#er-many-start)" marker-end="url(#er-one-end)"/>
 
         <!-- Entities -->
         <g id="node-zonas" data-node-id="zonas" data-node-label="zonas" tabindex="0" role="button" aria-label="Enfocar zonas, Entidad" aria-pressed="false" data-node-kind="database" data-node-tag="referencia (Módulo 1)" data-node-context="Entidad" class="er-hue-database">
           <title>zonas · Entidad · referencia (Módulo 1)</title>
-          <rect x="32" y="40" width="253" height="156" rx="8" class="c-mask"/>
-          <rect x="32" y="40" width="253" height="156" rx="8" class="c-database er-table" data-animate="node" style="--step:1" stroke-width="1.2"/>
+          <rect x="32" y="40" width="253" height="176" rx="8" class="c-mask"/>
+          <rect x="32" y="40" width="253" height="176" rx="8" class="c-database er-table" data-animate="node" style="--step:1" stroke-width="1.2"/>
           <path class="er-table-header" d="M 40 40 H 277 A 8 8 0 0 1 285 48 V 70 H 32 V 48 A 8 8 0 0 1 40 40 Z"/>
           <path class="er-table-cap" d="M 44 41.4 H 273" stroke-width="2.6" stroke-linecap="round" fill="none"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(40 47) scale(0.875)">
@@ -6377,15 +6377,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <line x1="32" y1="150" x2="285" y2="150" class="c-grid er-row-rule" stroke-width="0.5"/>
 
 
-            <text data-detail="context" x="74" y="165" class="t-primary" font-size="11">pendiente_pico_mm_h</text>
-            <text data-detail="context" x="273" y="165" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+            <text data-detail="context" x="74" y="165" class="t-primary" font-size="11">poligono_wkt</text>
+            <text data-detail="context" x="273" y="165" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
           </g>
           <g data-detail="context" data-er-row="5">
             <line x1="32" y1="170" x2="285" y2="170" class="c-grid er-row-rule" stroke-width="0.5"/>
             <rect x="36" y="171" width="245" height="18" rx="4" class="er-zebra"/>
 
-            <text data-detail="context" x="74" y="185" class="t-primary" font-size="11">pendiente_fuera_pico_mm_h</text>
+            <text data-detail="context" x="74" y="185" class="t-primary" font-size="11">pendiente_pico_mm_h</text>
             <text data-detail="context" x="273" y="185" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+          </g>
+          <g data-detail="context" data-er-row="6">
+            <line x1="32" y1="190" x2="285" y2="190" class="c-grid er-row-rule" stroke-width="0.5"/>
+
+
+            <text data-detail="context" x="74" y="205" class="t-primary" font-size="11">pendiente_fuera_pico_mm_h</text>
+            <text data-detail="context" x="273" y="205" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
         </g>
 
@@ -6433,127 +6440,127 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <g id="node-zonas_secundarias" data-node-id="zonas_secundarias" data-node-label="zonas_secundarias" tabindex="0" role="button" aria-label="Enfocar zonas_secundarias, Entidad" aria-pressed="false" data-node-kind="database" data-node-tag="referencia (Módulo 1)" data-node-context="Entidad" class="er-hue-database">
           <title>zonas_secundarias · Entidad · referencia (Módulo 1)</title>
-          <rect x="38.5" y="532" width="240" height="76" rx="8" class="c-mask"/>
-          <rect x="38.5" y="532" width="240" height="76" rx="8" class="c-database er-table" data-animate="node" style="--step:1" stroke-width="1.2"/>
-          <path class="er-table-header" d="M 46.5 532 H 270.5 A 8 8 0 0 1 278.5 540 V 562 H 38.5 V 540 A 8 8 0 0 1 46.5 532 Z"/>
-          <path class="er-table-cap" d="M 50.5 533.4 H 266.5" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(46.5 539) scale(0.875)">
+          <rect x="38.5" y="612" width="240" height="76" rx="8" class="c-mask"/>
+          <rect x="38.5" y="612" width="240" height="76" rx="8" class="c-database er-table" data-animate="node" style="--step:1" stroke-width="1.2"/>
+          <path class="er-table-header" d="M 46.5 612 H 270.5 A 8 8 0 0 1 278.5 620 V 642 H 38.5 V 620 A 8 8 0 0 1 46.5 612 Z"/>
+          <path class="er-table-cap" d="M 50.5 613.4 H 266.5" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(46.5 619) scale(0.875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" x="158.5" y="551" class="t-primary er-title" font-size="13" font-weight="700" text-anchor="middle">zonas_secundarias</text>
-          <line x1="38.5" y1="562" x2="278.5" y2="562" class="c-grid er-header-rule" stroke-width="1"/>
+          <text data-node-label="" x="158.5" y="631" class="t-primary er-title" font-size="13" font-weight="700" text-anchor="middle">zonas_secundarias</text>
+          <line x1="38.5" y1="642" x2="278.5" y2="642" class="c-grid er-header-rule" stroke-width="1"/>
           <g data-detail="context" data-er-row="0">
-            <line x1="38.5" y1="562" x2="278.5" y2="562" class="c-grid er-row-rule" stroke-width="0.5"/>
+            <line x1="38.5" y1="642" x2="278.5" y2="642" class="c-grid er-row-rule" stroke-width="0.5"/>
 
-            <rect x="48.5" y="567" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text data-detail="context" x="59.5" y="577" class="t-database" font-size="9" font-weight="600">PK</text><rect x="73.5" y="567" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="fk"/><text data-detail="context" x="84.5" y="577" class="t-messagebus" font-size="9" font-weight="600">FK</text>
-            <text data-detail="context" x="100.5" y="577" class="t-primary er-name-pk" font-size="11">zona_id</text>
-            <text data-detail="context" x="266.5" y="577" class="er-type" font-size="10.5" text-anchor="end">INTEGER</text>
+            <rect x="48.5" y="647" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text data-detail="context" x="59.5" y="657" class="t-database" font-size="9" font-weight="600">PK</text><rect x="73.5" y="647" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="fk"/><text data-detail="context" x="84.5" y="657" class="t-messagebus" font-size="9" font-weight="600">FK</text>
+            <text data-detail="context" x="100.5" y="657" class="t-primary er-name-pk" font-size="11">zona_id</text>
+            <text data-detail="context" x="266.5" y="657" class="er-type" font-size="10.5" text-anchor="end">INTEGER</text>
           </g>
           <g data-detail="context" data-er-row="1">
-            <line x1="38.5" y1="582" x2="278.5" y2="582" class="c-grid er-row-rule" stroke-width="0.5"/>
-            <rect x="42.5" y="583" width="232" height="18" rx="4" class="er-zebra"/>
-            <rect x="48.5" y="587" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text data-detail="context" x="59.5" y="597" class="t-database" font-size="9" font-weight="600">PK</text><rect x="73.5" y="587" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="fk"/><text data-detail="context" x="84.5" y="597" class="t-messagebus" font-size="9" font-weight="600">FK</text>
-            <text data-detail="context" x="100.5" y="597" class="t-primary er-name-pk" font-size="11">secundaria_id</text>
-            <text data-detail="context" x="266.5" y="597" class="er-type" font-size="10.5" text-anchor="end">INTEGER</text>
+            <line x1="38.5" y1="662" x2="278.5" y2="662" class="c-grid er-row-rule" stroke-width="0.5"/>
+            <rect x="42.5" y="663" width="232" height="18" rx="4" class="er-zebra"/>
+            <rect x="48.5" y="667" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text data-detail="context" x="59.5" y="677" class="t-database" font-size="9" font-weight="600">PK</text><rect x="73.5" y="667" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="fk"/><text data-detail="context" x="84.5" y="677" class="t-messagebus" font-size="9" font-weight="600">FK</text>
+            <text data-detail="context" x="100.5" y="677" class="t-primary er-name-pk" font-size="11">secundaria_id</text>
+            <text data-detail="context" x="266.5" y="677" class="er-type" font-size="10.5" text-anchor="end">INTEGER</text>
           </g>
         </g>
 
         <g id="node-parametros_modulo1" data-node-id="parametros_modulo1" data-node-label="parametros_modulo1" tabindex="0" role="button" aria-label="Enfocar parametros_modulo1, Entidad" aria-pressed="false" data-node-kind="database" data-node-tag="referencia (Módulo 1)" data-node-context="Entidad" class="er-hue-database">
           <title>parametros_modulo1 · Entidad · referencia (Módulo 1)</title>
-          <rect x="35.5" y="648" width="246" height="276" rx="8" class="c-mask"/>
-          <rect x="35.5" y="648" width="246" height="276" rx="8" class="c-database er-table" data-animate="node" style="--step:3" stroke-width="1.2"/>
-          <path class="er-table-header" d="M 43.5 648 H 273.5 A 8 8 0 0 1 281.5 656 V 678 H 35.5 V 656 A 8 8 0 0 1 43.5 648 Z"/>
-          <path class="er-table-cap" d="M 47.5 649.4 H 269.5" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(43.5 655) scale(0.875)">
+          <rect x="35.5" y="728" width="246" height="276" rx="8" class="c-mask"/>
+          <rect x="35.5" y="728" width="246" height="276" rx="8" class="c-database er-table" data-animate="node" style="--step:3" stroke-width="1.2"/>
+          <path class="er-table-header" d="M 43.5 728 H 273.5 A 8 8 0 0 1 281.5 736 V 758 H 35.5 V 736 A 8 8 0 0 1 43.5 728 Z"/>
+          <path class="er-table-cap" d="M 47.5 729.4 H 269.5" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(43.5 735) scale(0.875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" x="158.5" y="667" class="t-primary er-title" font-size="13" font-weight="700" text-anchor="middle">parametros_modulo1</text>
-          <line x1="35.5" y1="678" x2="281.5" y2="678" class="c-grid er-header-rule" stroke-width="1"/>
+          <text data-node-label="" x="158.5" y="747" class="t-primary er-title" font-size="13" font-weight="700" text-anchor="middle">parametros_modulo1</text>
+          <line x1="35.5" y1="758" x2="281.5" y2="758" class="c-grid er-header-rule" stroke-width="1"/>
           <g data-detail="context" data-er-row="0">
-            <line x1="35.5" y1="678" x2="281.5" y2="678" class="c-grid er-row-rule" stroke-width="0.5"/>
-
-            <rect x="45.5" y="683" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text data-detail="context" x="56.5" y="693" class="t-database" font-size="9" font-weight="600">PK</text>
-            <text data-detail="context" x="77.5" y="693" class="t-primary er-name-pk" font-size="11">id</text>
-            <text data-detail="context" x="269.5" y="693" class="er-type" font-size="10.5" text-anchor="end">INTEGER</text>
-          </g>
-          <g data-detail="context" data-er-row="1">
-            <line x1="35.5" y1="698" x2="281.5" y2="698" class="c-grid er-row-rule" stroke-width="0.5"/>
-            <rect x="39.5" y="699" width="238" height="18" rx="4" class="er-zebra"/>
-
-            <text data-detail="context" x="77.5" y="713" class="t-primary" font-size="11">version_esquema</text>
-            <text data-detail="context" x="269.5" y="713" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
-          </g>
-          <g data-detail="context" data-er-row="2">
-            <line x1="35.5" y1="718" x2="281.5" y2="718" class="c-grid er-row-rule" stroke-width="0.5"/>
-
-
-            <text data-detail="context" x="77.5" y="733" class="t-primary" font-size="11">cargado_en</text>
-            <text data-detail="context" x="269.5" y="733" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
-          </g>
-          <g data-detail="context" data-er-row="3">
-            <line x1="35.5" y1="738" x2="281.5" y2="738" class="c-grid er-row-rule" stroke-width="0.5"/>
-            <rect x="39.5" y="739" width="238" height="18" rx="4" class="er-zebra"/>
-
-            <text data-detail="context" x="77.5" y="753" class="t-primary" font-size="11">corte_saturacion</text>
-            <text data-detail="context" x="269.5" y="753" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
-          </g>
-          <g data-detail="context" data-er-row="4">
             <line x1="35.5" y1="758" x2="281.5" y2="758" class="c-grid er-row-rule" stroke-width="0.5"/>
 
-
-            <text data-detail="context" x="77.5" y="773" class="t-primary" font-size="11">variacion_p80_pct</text>
-            <text data-detail="context" x="269.5" y="773" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+            <rect x="45.5" y="763" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text data-detail="context" x="56.5" y="773" class="t-database" font-size="9" font-weight="600">PK</text>
+            <text data-detail="context" x="77.5" y="773" class="t-primary er-name-pk" font-size="11">id</text>
+            <text data-detail="context" x="269.5" y="773" class="er-type" font-size="10.5" text-anchor="end">INTEGER</text>
           </g>
-          <g data-detail="context" data-er-row="5">
+          <g data-detail="context" data-er-row="1">
             <line x1="35.5" y1="778" x2="281.5" y2="778" class="c-grid er-row-rule" stroke-width="0.5"/>
             <rect x="39.5" y="779" width="238" height="18" rx="4" class="er-zebra"/>
 
-            <text data-detail="context" x="77.5" y="793" class="t-primary" font-size="11">variacion_p90_pct</text>
-            <text data-detail="context" x="269.5" y="793" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+            <text data-detail="context" x="77.5" y="793" class="t-primary" font-size="11">version_esquema</text>
+            <text data-detail="context" x="269.5" y="793" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
           </g>
-          <g data-detail="context" data-er-row="6">
+          <g data-detail="context" data-er-row="2">
             <line x1="35.5" y1="798" x2="281.5" y2="798" class="c-grid er-row-rule" stroke-width="0.5"/>
 
 
-            <text data-detail="context" x="77.5" y="813" class="t-primary" font-size="11">pago_normal_mxn</text>
-            <text data-detail="context" x="269.5" y="813" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+            <text data-detail="context" x="77.5" y="813" class="t-primary" font-size="11">cargado_en</text>
+            <text data-detail="context" x="269.5" y="813" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
           </g>
-          <g data-detail="context" data-er-row="7">
+          <g data-detail="context" data-er-row="3">
             <line x1="35.5" y1="818" x2="281.5" y2="818" class="c-grid er-row-rule" stroke-width="0.5"/>
             <rect x="39.5" y="819" width="238" height="18" rx="4" class="er-zebra"/>
 
-            <text data-detail="context" x="77.5" y="833" class="t-primary" font-size="11">pago_recargo_mxn</text>
+            <text data-detail="context" x="77.5" y="833" class="t-primary" font-size="11">corte_saturacion</text>
             <text data-detail="context" x="269.5" y="833" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
-          <g data-detail="context" data-er-row="8">
+          <g data-detail="context" data-er-row="4">
             <line x1="35.5" y1="838" x2="281.5" y2="838" class="c-grid er-row-rule" stroke-width="0.5"/>
 
 
-            <text data-detail="context" x="77.5" y="853" class="t-primary" font-size="11">repartidores_recargo_pct</text>
+            <text data-detail="context" x="77.5" y="853" class="t-primary" font-size="11">variacion_p80_pct</text>
             <text data-detail="context" x="269.5" y="853" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
-          <g data-detail="context" data-er-row="9">
+          <g data-detail="context" data-er-row="5">
             <line x1="35.5" y1="858" x2="281.5" y2="858" class="c-grid er-row-rule" stroke-width="0.5"/>
             <rect x="39.5" y="859" width="238" height="18" rx="4" class="er-zebra"/>
 
-            <text data-detail="context" x="77.5" y="873" class="t-primary" font-size="11">pago_alto_mxn</text>
+            <text data-detail="context" x="77.5" y="873" class="t-primary" font-size="11">variacion_p90_pct</text>
             <text data-detail="context" x="269.5" y="873" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
-          <g data-detail="context" data-er-row="10">
+          <g data-detail="context" data-er-row="6">
             <line x1="35.5" y1="878" x2="281.5" y2="878" class="c-grid er-row-rule" stroke-width="0.5"/>
 
 
-            <text data-detail="context" x="77.5" y="893" class="t-primary" font-size="11">repartidores_alto_pct</text>
+            <text data-detail="context" x="77.5" y="893" class="t-primary" font-size="11">pago_normal_mxn</text>
             <text data-detail="context" x="269.5" y="893" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
-          <g data-detail="context" data-er-row="11">
+          <g data-detail="context" data-er-row="7">
             <line x1="35.5" y1="898" x2="281.5" y2="898" class="c-grid er-row-rule" stroke-width="0.5"/>
             <rect x="39.5" y="899" width="238" height="18" rx="4" class="er-zebra"/>
 
-            <text data-detail="context" x="77.5" y="913" class="t-primary" font-size="11">pago_tope_mxn</text>
+            <text data-detail="context" x="77.5" y="913" class="t-primary" font-size="11">pago_recargo_mxn</text>
             <text data-detail="context" x="269.5" y="913" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+          </g>
+          <g data-detail="context" data-er-row="8">
+            <line x1="35.5" y1="918" x2="281.5" y2="918" class="c-grid er-row-rule" stroke-width="0.5"/>
+
+
+            <text data-detail="context" x="77.5" y="933" class="t-primary" font-size="11">repartidores_recargo_pct</text>
+            <text data-detail="context" x="269.5" y="933" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+          </g>
+          <g data-detail="context" data-er-row="9">
+            <line x1="35.5" y1="938" x2="281.5" y2="938" class="c-grid er-row-rule" stroke-width="0.5"/>
+            <rect x="39.5" y="939" width="238" height="18" rx="4" class="er-zebra"/>
+
+            <text data-detail="context" x="77.5" y="953" class="t-primary" font-size="11">pago_alto_mxn</text>
+            <text data-detail="context" x="269.5" y="953" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+          </g>
+          <g data-detail="context" data-er-row="10">
+            <line x1="35.5" y1="958" x2="281.5" y2="958" class="c-grid er-row-rule" stroke-width="0.5"/>
+
+
+            <text data-detail="context" x="77.5" y="973" class="t-primary" font-size="11">repartidores_alto_pct</text>
+            <text data-detail="context" x="269.5" y="973" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+          </g>
+          <g data-detail="context" data-er-row="11">
+            <line x1="35.5" y1="978" x2="281.5" y2="978" class="c-grid er-row-rule" stroke-width="0.5"/>
+            <rect x="39.5" y="979" width="238" height="18" rx="4" class="er-zebra"/>
+
+            <text data-detail="context" x="77.5" y="993" class="t-primary" font-size="11">pago_tope_mxn</text>
+            <text data-detail="context" x="269.5" y="993" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
         </g>
 
@@ -6643,8 +6650,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <g id="node-mensajes" data-node-id="mensajes" data-node-label="mensajes" tabindex="0" role="button" aria-label="Enfocar mensajes, Entidad" aria-pressed="false" data-node-kind="database" data-node-tag="operación" data-node-context="Entidad" class="er-hue-frontend">
           <title>mensajes · Entidad · operación</title>
-          <rect x="463" y="316" width="240" height="176" rx="8" class="c-mask"/>
-          <rect x="463" y="316" width="240" height="176" rx="8" class="c-database er-table" data-animate="node" style="--step:4" stroke-width="1.2"/>
+          <rect x="463" y="316" width="240" height="256" rx="8" class="c-mask"/>
+          <rect x="463" y="316" width="240" height="256" rx="8" class="c-database er-table" data-animate="node" style="--step:4" stroke-width="1.2"/>
           <path class="er-table-header" d="M 471 316 H 695 A 8 8 0 0 1 703 324 V 346 H 463 V 324 A 8 8 0 0 1 471 316 Z"/>
           <path class="er-table-cap" d="M 475 317.4 H 691" stroke-width="2.6" stroke-linecap="round" fill="none"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(471 323) scale(0.875)">
@@ -6671,55 +6678,83 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <line x1="463" y1="386" x2="703" y2="386" class="c-grid er-row-rule" stroke-width="0.5"/>
 
 
-            <text data-detail="context" x="505" y="401" class="t-primary" font-size="11">tipo</text>
+            <text data-detail="context" x="505" y="401" class="t-primary" font-size="11">revision_en</text>
             <text data-detail="context" x="691" y="401" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
           </g>
           <g data-detail="context" data-er-row="3">
             <line x1="463" y1="406" x2="703" y2="406" class="c-grid er-row-rule" stroke-width="0.5"/>
             <rect x="467" y="407" width="232" height="18" rx="4" class="er-zebra"/>
 
-            <text data-detail="context" x="505" y="421" class="t-primary" font-size="11">earnings_de_mxn</text>
-            <text data-detail="context" x="691" y="421" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
+            <text data-detail="context" x="505" y="421" class="t-primary" font-size="11">tipo</text>
+            <text data-detail="context" x="691" y="421" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
           </g>
           <g data-detail="context" data-er-row="4">
             <line x1="463" y1="426" x2="703" y2="426" class="c-grid er-row-rule" stroke-width="0.5"/>
 
 
-            <text data-detail="context" x="505" y="441" class="t-primary" font-size="11">earnings_a_mxn</text>
+            <text data-detail="context" x="505" y="441" class="t-primary" font-size="11">earnings_de_mxn</text>
             <text data-detail="context" x="691" y="441" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
           <g data-detail="context" data-er-row="5">
             <line x1="463" y1="446" x2="703" y2="446" class="c-grid er-row-rule" stroke-width="0.5"/>
             <rect x="467" y="447" width="232" height="18" rx="4" class="er-zebra"/>
 
-            <text data-detail="context" x="505" y="461" class="t-primary" font-size="11">texto</text>
-            <text data-detail="context" x="691" y="461" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
+            <text data-detail="context" x="505" y="461" class="t-primary" font-size="11">earnings_a_mxn</text>
+            <text data-detail="context" x="691" y="461" class="er-type" font-size="10.5" text-anchor="end">REAL</text>
           </g>
           <g data-detail="context" data-er-row="6">
             <line x1="463" y1="466" x2="703" y2="466" class="c-grid er-row-rule" stroke-width="0.5"/>
 
 
-            <text data-detail="context" x="505" y="481" class="t-primary" font-size="11">enviado_en</text>
+            <text data-detail="context" x="505" y="481" class="t-primary" font-size="11">aviso_json</text>
             <text data-detail="context" x="691" y="481" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
+          </g>
+          <g data-detail="context" data-er-row="7">
+            <line x1="463" y1="486" x2="703" y2="486" class="c-grid er-row-rule" stroke-width="0.5"/>
+            <rect x="467" y="487" width="232" height="18" rx="4" class="er-zebra"/>
+
+            <text data-detail="context" x="505" y="501" class="t-primary" font-size="11">creado_en</text>
+            <text data-detail="context" x="691" y="501" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
+          </g>
+          <g data-detail="context" data-er-row="8">
+            <line x1="463" y1="506" x2="703" y2="506" class="c-grid er-row-rule" stroke-width="0.5"/>
+
+
+            <text data-detail="context" x="505" y="521" class="t-primary" font-size="11">enviado_en</text>
+            <text data-detail="context" x="691" y="521" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
+          </g>
+          <g data-detail="context" data-er-row="9">
+            <line x1="463" y1="526" x2="703" y2="526" class="c-grid er-row-rule" stroke-width="0.5"/>
+            <rect x="467" y="527" width="232" height="18" rx="4" class="er-zebra"/>
+
+            <text data-detail="context" x="505" y="541" class="t-primary" font-size="11">intentos</text>
+            <text data-detail="context" x="691" y="541" class="er-type" font-size="10.5" text-anchor="end">INTEGER</text>
+          </g>
+          <g data-detail="context" data-er-row="10">
+            <line x1="463" y1="546" x2="703" y2="546" class="c-grid er-row-rule" stroke-width="0.5"/>
+
+
+            <text data-detail="context" x="505" y="561" class="t-primary" font-size="11">ultimo_error</text>
+            <text data-detail="context" x="691" y="561" class="er-type" font-size="10.5" text-anchor="end">TEXT</text>
           </g>
         </g>
 
         <!-- Relationship labels -->
         <g data-detail="context" data-edge-from="base_ratio" data-edge-to="zonas" data-edge-label="24 horas por zona" data-edge-key="0" data-edge-id="base_zona" data-er-ends="many one">
-          <rect x="106.07" y="244" width="104.86" height="14" rx="3" class="c-mask"/>
-          <text x="158.5" y="254" class="t-muted" font-size="9" text-anchor="middle">24 horas por zona</text>
+          <rect x="106.07" y="254" width="104.86" height="14" rx="3" class="c-mask"/>
+          <text x="158.5" y="264" class="t-muted" font-size="9" text-anchor="middle">24 horas por zona</text>
         </g>
         <g data-detail="context" data-edge-from="zonas_secundarias" data-edge-to="zonas" data-edge-label="de la zona" data-edge-key="1" data-edge-id="sec_zona" data-er-ends="many one optional">
-          <rect x="315" y="345" width="65.8" height="14" rx="3" class="c-mask"/>
-          <text x="347.9" y="355" class="t-muted" font-size="9" text-anchor="middle">de la zona</text>
+          <rect x="315" y="390" width="65.8" height="14" rx="3" class="c-mask"/>
+          <text x="347.9" y="400" class="t-muted" font-size="9" text-anchor="middle">de la zona</text>
         </g>
         <g data-detail="context" data-edge-from="zonas_secundarias" data-edge-to="zonas" data-edge-label="a monitorear" data-edge-key="2" data-edge-id="sec_vecina" data-er-ends="many one optional">
-          <rect x="315" y="321" width="76.96" height="14" rx="3" class="c-mask"/>
-          <text x="353.48" y="331" class="t-muted" font-size="9" text-anchor="middle">a monitorear</text>
+          <rect x="315" y="366" width="76.96" height="14" rx="3" class="c-mask"/>
+          <text x="353.48" y="376" class="t-muted" font-size="9" text-anchor="middle">a monitorear</text>
         </g>
         <g data-detail="context" data-edge-from="alertas" data-edge-to="zonas" data-edge-label="una abierta por zona" data-edge-key="3" data-edge-id="alerta_zona" data-er-ends="many one optional">
-          <rect x="313.2" y="118" width="121.6" height="14" rx="3" class="c-mask"/>
-          <text x="374" y="128" class="t-muted" font-size="9" text-anchor="middle">una abierta por zona</text>
+          <rect x="313.2" y="123" width="121.6" height="14" rx="3" class="c-mask"/>
+          <text x="374" y="133" class="t-muted" font-size="9" text-anchor="middle">una abierta por zona</text>
         </g>
         <g data-detail="context" data-edge-from="mensajes" data-edge-to="alertas" data-edge-label="abre, sube, escala, cierra" data-edge-key="4" data-edge-id="mensaje_alerta" data-er-ends="many one">
           <rect x="413.91999999999996" y="289" width="155.08" height="14" rx="3" class="c-mask"/>
@@ -6728,30 +6763,30 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <!-- Legend -->
         <g data-legend="">
-          <text x="24" y="946" class="t-primary" font-size="12" font-weight="650">Leyenda</text>
-          <g data-legend-semantic-kind="pk" data-legend-x="24" data-legend-baseline="966" data-legend-width="153">
-            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Clave primaria" x="18" y="951" width="165" height="22" rx="11"/><rect x="24" y="956" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text x="35" y="966" class="t-database" text-anchor="middle" font-size="9" font-weight="600">PK</text>
-            <text x="54" y="966" class="t-primary" font-size="12" font-weight="600">Clave primaria</text>
+          <text x="24" y="1026" class="t-primary" font-size="12" font-weight="650">Leyenda</text>
+          <g data-legend-semantic-kind="pk" data-legend-x="24" data-legend-baseline="1046" data-legend-width="153">
+            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Clave primaria" x="18" y="1031" width="165" height="22" rx="11"/><rect x="24" y="1036" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="pk"/><text x="35" y="1046" class="t-database" text-anchor="middle" font-size="9" font-weight="600">PK</text>
+            <text x="54" y="1046" class="t-primary" font-size="12" font-weight="600">Clave primaria</text>
           </g>
-          <g data-legend-semantic-kind="fk" data-legend-x="199" data-legend-baseline="966" data-legend-width="144">
-            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Clave foránea" x="193" y="951" width="156" height="22" rx="11"/><rect x="199" y="956" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="fk"/><text x="210" y="966" class="t-messagebus" text-anchor="middle" font-size="9" font-weight="600">FK</text>
-            <text x="229" y="966" class="t-primary" font-size="12" font-weight="600">Clave foránea</text>
+          <g data-legend-semantic-kind="fk" data-legend-x="199" data-legend-baseline="1046" data-legend-width="144">
+            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Clave foránea" x="193" y="1031" width="156" height="22" rx="11"/><rect x="199" y="1036" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="fk"/><text x="210" y="1046" class="t-messagebus" text-anchor="middle" font-size="9" font-weight="600">FK</text>
+            <text x="229" y="1046" class="t-primary" font-size="12" font-weight="600">Clave foránea</text>
           </g>
-          <g data-legend-semantic-kind="uk" data-legend-x="365" data-legend-baseline="966" data-legend-width="126">
-            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Clave única" x="359" y="951" width="138" height="22" rx="11"/><rect x="365" y="956" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="uk"/><text x="376" y="966" class="t-muted" text-anchor="middle" font-size="9" font-weight="600">UK</text>
-            <text x="395" y="966" class="t-primary" font-size="12" font-weight="600">Clave única</text>
+          <g data-legend-semantic-kind="uk" data-legend-x="365" data-legend-baseline="1046" data-legend-width="126">
+            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Clave única" x="359" y="1031" width="138" height="22" rx="11"/><rect x="365" y="1036" width="22" height="13" rx="3" class="er-key-badge" data-er-badge="uk"/><text x="376" y="1046" class="t-muted" text-anchor="middle" font-size="9" font-weight="600">UK</text>
+            <text x="395" y="1046" class="t-primary" font-size="12" font-weight="600">Clave única</text>
           </g>
-          <g data-legend-semantic-kind="one" data-legend-x="513" data-legend-baseline="966" data-legend-width="75">
-            <line x1="509" y1="954" x2="509" y2="970" class="er-legend-divider" stroke-width="1"/><rect class="er-legend-hit" tabindex="0" role="img" aria-label="Uno" x="517" y="951" width="77" height="22" rx="11"/><line x1="523" y1="962" x2="551" y2="962" class="er-legend-route" stroke-width="1.5"/><line x1="551" y1="955" x2="551" y2="969" class="er-legend-edge" stroke-width="2"/><g class="er-legend-glyph" transform="translate(529 954)" style="stroke: var(--text-muted)" stroke-width="1.75" fill="none"><path d="M 17 1 L 17 15"/></g>
-            <text x="561" y="966" class="t-primary" font-size="12" font-weight="600">Uno</text>
+          <g data-legend-semantic-kind="one" data-legend-x="513" data-legend-baseline="1046" data-legend-width="75">
+            <line x1="509" y1="1034" x2="509" y2="1050" class="er-legend-divider" stroke-width="1"/><rect class="er-legend-hit" tabindex="0" role="img" aria-label="Uno" x="517" y="1031" width="77" height="22" rx="11"/><line x1="523" y1="1042" x2="551" y2="1042" class="er-legend-route" stroke-width="1.5"/><line x1="551" y1="1035" x2="551" y2="1049" class="er-legend-edge" stroke-width="2"/><g class="er-legend-glyph" transform="translate(529 1034)" style="stroke: var(--text-muted)" stroke-width="1.75" fill="none"><path d="M 17 1 L 17 15"/></g>
+            <text x="561" y="1046" class="t-primary" font-size="12" font-weight="600">Uno</text>
           </g>
-          <g data-legend-semantic-kind="many" data-legend-x="610" data-legend-baseline="966" data-legend-width="91">
-            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Muchos" x="604" y="951" width="103" height="22" rx="11"/><line x1="610" y1="962" x2="638" y2="962" class="er-legend-route" stroke-width="1.5"/><line x1="638" y1="955" x2="638" y2="969" class="er-legend-edge" stroke-width="2"/><g class="er-legend-glyph" transform="translate(616 954)" style="stroke: var(--text-muted)" stroke-width="1.75" fill="none"><path d="M 8 8 L 22 1 M 8 8 L 22 8 M 8 8 L 22 15"/></g>
-            <text x="648" y="966" class="t-primary" font-size="12" font-weight="600">Muchos</text>
+          <g data-legend-semantic-kind="many" data-legend-x="610" data-legend-baseline="1046" data-legend-width="91">
+            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Muchos" x="604" y="1031" width="103" height="22" rx="11"/><line x1="610" y1="1042" x2="638" y2="1042" class="er-legend-route" stroke-width="1.5"/><line x1="638" y1="1035" x2="638" y2="1049" class="er-legend-edge" stroke-width="2"/><g class="er-legend-glyph" transform="translate(616 1034)" style="stroke: var(--text-muted)" stroke-width="1.75" fill="none"><path d="M 8 8 L 22 1 M 8 8 L 22 8 M 8 8 L 22 15"/></g>
+            <text x="648" y="1046" class="t-primary" font-size="12" font-weight="600">Muchos</text>
           </g>
-          <g data-legend-semantic-kind="optional" data-legend-x="24" data-legend-baseline="988" data-legend-width="108">
-            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Opcional" x="18" y="973" width="120" height="22" rx="11"/><line x1="24" y1="984" x2="52" y2="984" class="er-legend-route" stroke-width="1.5"/><line x1="52" y1="977" x2="52" y2="991" class="er-legend-edge" stroke-width="2"/><g class="er-legend-glyph" transform="translate(30 976)" style="stroke: var(--text-muted)" stroke-width="1.75" fill="none"><circle cx="3.5" cy="8" r="2.6" class="c-mask"/><circle cx="3.5" cy="8" r="2.6"/></g>
-            <text x="62" y="988" class="t-primary" font-size="12" font-weight="600">Opcional</text>
+          <g data-legend-semantic-kind="optional" data-legend-x="24" data-legend-baseline="1068" data-legend-width="108">
+            <rect class="er-legend-hit" tabindex="0" role="img" aria-label="Opcional" x="18" y="1053" width="120" height="22" rx="11"/><line x1="24" y1="1064" x2="52" y2="1064" class="er-legend-route" stroke-width="1.5"/><line x1="52" y1="1057" x2="52" y2="1071" class="er-legend-edge" stroke-width="2"/><g class="er-legend-glyph" transform="translate(30 1056)" style="stroke: var(--text-muted)" stroke-width="1.75" fill="none"><circle cx="3.5" cy="8" r="2.6" class="c-mask"/><circle cx="3.5" cy="8" r="2.6"/></g>
+            <text x="62" y="1068" class="t-primary" font-size="12" font-weight="600">Opcional</text>
           </g>
         </g>
       </svg>

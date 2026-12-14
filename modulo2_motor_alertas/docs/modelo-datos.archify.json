@@ -73,6 +73,10 @@
           "type": "REAL"
         },
         {
+          "name": "poligono_wkt",
+          "type": "TEXT"
+        },
+        {
           "name": "pendiente_pico_mm_h",
           "type": "REAL"
         },
@@ -269,6 +273,10 @@
           "references": "alertas.id"
         },
         {
+          "name": "revision_en",
+          "type": "TEXT"
+        },
+        {
           "name": "tipo",
           "type": "TEXT"
         },
@@ -281,11 +289,23 @@
           "type": "REAL"
         },
         {
-          "name": "texto",
+          "name": "aviso_json",
+          "type": "TEXT"
+        },
+        {
+          "name": "creado_en",
           "type": "TEXT"
         },
         {
           "name": "enviado_en",
+          "type": "TEXT"
+        },
+        {
+          "name": "intentos",
+          "type": "INTEGER"
+        },
+        {
+          "name": "ultimo_error",
           "type": "TEXT"
         }
       ]

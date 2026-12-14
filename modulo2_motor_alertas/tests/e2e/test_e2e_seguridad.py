@@ -22,6 +22,15 @@ TIEMPO_PIP_AUDIT_S = 300
 MARCAS_DE_RED_CAIDA = ("ProxyError", "ConnectionError", "Max retries exceeded")
 ULTIMOS_CARACTERES = 400
 SIN_RED = "No se pudo consultar la base de vulnerabilidades (sin red): {detalle}"
+SALIDA_INVALIDA = 2
+NIVELES_CON_INYECCION = (
+    '{"BAJO\'); DROP TABLE alertas;--": true, "BAJO": true, "MEDIO": true, "ALTO": true, "CRITICO": true}'
+)
+SQL_TABLA_ALERTAS = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'alertas'"
+SQL_ALERTAS = "SELECT * FROM alertas ORDER BY id"
+# Cerca de 1 MB, el máximo que cabe en el entorno de un proceso en macOS (ARG_MAX).
+PROFUNDIDAD_1_MB = 500_000
+NIVELES_DE_1_MB = "[" * PROFUNDIDAD_1_MB + "]" * PROFUNDIDAD_1_MB
 
 
 def _renombrar_en_json(datos: dict) -> None:
@@ -61,6 +70,23 @@ def test_zona_con_comillas_se_guarda_se_lee_y_se_avisa(escenario, clima):
     assert (ZONA_CON_COMILLAS,) in escenario.consultar(escenario.bd, SQL_NOMBRES)
     segunda = escenario.correr("revisar", OPEN_METEO_URL=clima.url)
     assert segunda.returncode == 0, segunda.stderr
+
+
+def test_niveles_riesgo_con_inyeccion_sql_sale_con_2_y_la_tabla_alertas_sigue(escenario, clima):
+    escenario.correr("revisar", OPEN_METEO_URL=clima.url)
+    alertas = escenario.consultar(escenario.bd, SQL_ALERTAS)
+    proceso = escenario.correr("revisar", OPEN_METEO_URL=clima.url, NIVELES_RIESGO=NIVELES_CON_INYECCION)
+    assert proceso.returncode == SALIDA_INVALIDA
+    assert escenario.consultar(escenario.bd, SQL_TABLA_ALERTAS) == [("alertas",)]
+    assert alertas and escenario.consultar(escenario.bd, SQL_ALERTAS) == alertas
+
+
+# Un JSON anidado así desbordaba la pila del decodificador y salía con traza y código 1.
+def test_niveles_riesgo_de_1_mb_sale_con_2_sin_traza(escenario):
+    proceso = escenario.correr("revisar", NIVELES_RIESGO=NIVELES_DE_1_MB)
+    assert proceso.returncode == SALIDA_INVALIDA
+    assert "NIVELES_RIESGO" in proceso.stderr
+    assert "Traceback" not in proceso.stderr
 
 
 def test_pip_audit_no_encuentra_vulnerabilidades():

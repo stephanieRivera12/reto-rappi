@@ -19,6 +19,17 @@ CONFIGURACIONES_INVALIDAS = (
         "FECHA_REPETICION",
         id="fecha-fuera-de-marzo",
     ),
+    pytest.param({"NIVELES_RIESGO": '{"BAJO": true'}, "NIVELES_RIESGO", id="niveles-json-mal-formado"),
+    pytest.param(
+        {"NIVELES_RIESGO": '{"BAJO": true, "MEDIO": true, "ALTO": true, "CRITICO": true, "EXTREMO": true}'},
+        "NIVELES_RIESGO",
+        id="niveles-con-nivel-desconocido",
+    ),
+    pytest.param(
+        {"NIVELES_RIESGO": '{"BAJO": "si", "MEDIO": true, "ALTO": true, "CRITICO": true}'},
+        "NIVELES_RIESGO",
+        id="niveles-con-valor-no-booleano",
+    ),
 )
 
 

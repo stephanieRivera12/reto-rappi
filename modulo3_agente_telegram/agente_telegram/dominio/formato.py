@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 
-from agente_telegram.dominio.intensidad import banda_de
+from agente_telegram.dominio.intensidad import DECIMALES_MM, banda_de
 from agente_telegram.dominio.tipos import ContextoGrupo, EventosSimilares, ImpactoDia
 from motor_alertas.dominio.tipos import (
     Aviso,
@@ -15,7 +15,7 @@ from motor_alertas.dominio.tipos import (
 )
 
 FORMATO_MXN = "{:.0f}"
-FORMATO_MM = "{:.1f}"
+FORMATO_MM = f"{{:.{DECIMALES_MM}f}}"
 FORMATO_RATIO = "{:.1f}"
 FORMATO_HORA = "%H:%M"
 FORMATO_FECHA = "%d/%m"

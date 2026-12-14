@@ -28,10 +28,21 @@ EJEMPLO_SPEC = (
         (2.4, BandaLluvia.LIGERA),
         (2.5, BandaLluvia.MODERADA),
         (7.6, BandaLluvia.FUERTE),
+        # La banda se calcula sobre el valor redondeado que se imprime (un decimal).
+        (0.04, None),
+        (2.46, BandaLluvia.MODERADA),
+        (7.56, BandaLluvia.FUERTE),
     ],
 )
 def test_banda_de_limites(mm, banda):
     assert banda_de(MmPorHora(mm)) is banda
+
+
+def test_la_banda_coincide_con_los_mm_que_se_imprimen():
+    texto = _texto(aviso(mm=2.46))
+
+    assert "lluvia moderada" in texto
+    assert "Lluvia 2.5 mm/h" in texto
 
 
 def _texto(*avisos, contexto=None):

@@ -8,8 +8,10 @@ dependencies = [
     "numpy>=2.5.5",
     "openpyxl>=3.1.5",
     "pandas>=3.1.2",
+    "python-dotenv>=1.2.4",
     "scipy>=1.18.1",
     "seaborn>=0.13.2",
+    "shapely>=2.2.0",
     "statsmodels>=0.15.0",
 ]
 
@@ -23,7 +25,10 @@ dev = [
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["modulo1_diagnostico"]
-testpaths = ["modulo1_diagnostico/tests"]
-markers = ["e2e: ejecuta el análisis completo sobre el Excel real"]
-addopts = "-m 'not e2e'"
+pythonpath = ["modulo1_diagnostico", "modulo2_motor_alertas"]
+testpaths = ["modulo1_diagnostico/tests", "modulo2_motor_alertas/tests"]
+markers = [
+    "e2e: ejecuta el análisis completo sobre el Excel real",
+    "red: llama al Open-Meteo real",
+]
+addopts = "-m 'not e2e and not red'"

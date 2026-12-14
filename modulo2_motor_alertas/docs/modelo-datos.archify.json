@@ -4,7 +4,7 @@
   "meta": {
     "title": "Módulo 2 · modelo de datos del motor de alertas (SQLite, 6 tablas)",
     "locale": "es",
-    "output": "modulo2/docs/modelo-datos.html",
+    "output": "modulo2_motor_alertas/docs/modelo-datos.html",
     "quality_profile": "standard",
     "views": [
       {

@@ -158,7 +158,7 @@ El costo de cada opción:
   - **El pago trae repartidores de inmediato.** El recargo suma +55 % de repartidores en la misma hora (IC [+53, +57]) y solo +12 % en la hora siguiente (IC [+6, +19]) (P5). Pagar antes no deja repartidores "guardados" para cuando empiece la lluvia.
   - **La lluvia mueve el ratio en la misma hora.** El desfase recomendado por P2 es 0 h: no hay efecto que se arrastre a las horas siguientes.
   - **Las tormentas crecen poco a poco.** Las 7 tormentas de marzo de 3 horas o más duraron de 3 a 7 horas y llegaron a su máximo entre la hora 3 y la 5. La alerta abre en la primera hora y el pago se ajusta hacia arriba hora por hora (mensaje "sube") conforme se acerca el máximo.
-- **Cierre:** la alerta se cierra con la primera hora seca pronosticada (`HORAS_SECAS_PARA_CERRAR=1`) y se avisa que se puede volver al pago normal, para no seguir pagando de más.
+- **Cierre:** la alerta se cierra con todo el horizonte seco (ninguna hora pronosticada con lluvia) y se avisa que se puede volver al pago normal, para no seguir pagando de más.
 
 **Lo que no se pudo medir:** el Excel trae la lluvia observada, no pronósticos, así que no podemos comparar la precisión de Open-Meteo a 1 h frente a 3 h. El modo repetición usa la lluvia real como si fuera un pronóstico perfecto.
 

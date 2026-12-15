@@ -36,7 +36,7 @@ def _canal(
     return CanalTelegram(ajustes, con_reintentos), pausa, bitacora
 
 
-def test_telegram_envia_texto_plano_sin_parse_mode():
+def test_telegram_envia_html():
     with servidor_http_local() as servidor:
         servidor.programar(_ok(7))
         canal, _, _ = _canal(servidor)
@@ -45,7 +45,30 @@ def test_telegram_envia_texto_plano_sin_parse_mode():
 
     peticion = servidor.peticiones[0]
     assert (peticion.metodo, peticion.ruta) == ("POST", RUTA_ENVIO)
-    assert peticion.json() == {"chat_id": CHAT_ID, "text": TEXTO}
+    assert peticion.json() == {"chat_id": CHAT_ID, "text": TEXTO, "parse_mode": "HTML"}
+
+
+def test_telegram_muestra_la_tabla_en_pre():
+    texto = "🟠 ALTO — 1 zona\n```\nZona    Earnings\nCentro  64 → 72\n```\n⏰ Ajusta antes de las 19:30"
+
+    assert _enviados(texto) == [
+        "🟠 ALTO — 1 zona\n<pre>Zona    Earnings\nCentro  64 → 72</pre>\n⏰ Ajusta antes de las 19:30"
+    ]
+
+
+def test_telegram_escapa_el_html_del_texto():
+    assert _enviados("Vigila <b>Centro</b> & <a href='x'>") == [
+        "Vigila &lt;b&gt;Centro&lt;/b&gt; &amp; &lt;a href='x'&gt;"
+    ]
+
+
+def test_telegram_cierra_un_pre_que_quedo_abierto_al_partir():
+    texto = "```\n" + "fila\n" * (LIMITE_TELEGRAM // 4) + "```"
+
+    enviados = _enviados(texto)
+
+    assert len(enviados) > 1
+    assert all(t.count("<pre>") == t.count("</pre>") for t in enviados)
 
 
 def test_telegram_devuelve_message_id():

@@ -1,5 +1,10 @@
-"""`CanalMensajeria` de Telegram: un POST JSON a `sendMessage`, con reintentos y sin filtrar el token."""
+"""`CanalMensajeria` de Telegram: un POST JSON a `sendMessage` en HTML, con reintentos y sin filtrar el token.
 
+El límite de Telegram se mide sobre el texto visible (después de interpretar el HTML), así que se
+parte el texto crudo y cada trozo se convierte a HTML al enviarlo.
+"""
+
+import html
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
@@ -7,6 +12,7 @@ import httpx2
 from pydantic import SecretStr
 
 from agente_telegram.adaptadores.reintentos import ConReintentos, ErrorTransitorio
+from agente_telegram.dominio.tabla import MARCA_MONOESPACIO
 from agente_telegram.dominio.tipos import IdMensajeCanal, Segundos, TextoMensaje
 from agente_telegram.puertos import PublicacionFallida
 
@@ -18,6 +24,11 @@ SEPARADOR_BLOQUES = "\n\n"
 RUTA_ENVIO = "{url}/bot{token}/sendMessage"
 CLAVE_CHAT = "chat_id"
 CLAVE_TEXTO = "text"
+CLAVE_FORMATO = "parse_mode"
+FORMATO_HTML = "HTML"
+SALTO_DE_LINEA = "\n"
+PRE_ABRE = "<pre>"
+PRE_CIERRA = "</pre>"
 CLAVE_OK = "ok"
 CLAVE_RESULTADO = "result"
 CLAVE_ID_MENSAJE = "message_id"
@@ -60,7 +71,7 @@ class CanalTelegram:
         try:
             respuesta = httpx2.post(
                 RUTA_ENVIO.format(url=self._ajustes.url, token=self._ajustes.token.get_secret_value()),
-                json={CLAVE_CHAT: self._ajustes.chat_id, CLAVE_TEXTO: texto},
+                json={CLAVE_CHAT: self._ajustes.chat_id, CLAVE_TEXTO: a_html(texto), CLAVE_FORMATO: FORMATO_HTML},
                 timeout=self._ajustes.tiempo_espera,
             )
         except httpx2.TransportError as error:
@@ -68,6 +79,17 @@ class CanalTelegram:
                 f"error de red o tiempo agotado: {type(error).__name__}"
             ) from error
         return _id_mensaje(respuesta)
+
+
+def a_html(texto: str) -> str:
+    """Texto escapado; lo que va entre marcas monoespaciadas, en <pre> (un bloque abierto se cierra)."""
+    # Al partir por la marca, las partes de posición impar quedan entre una marca y la siguiente.
+    partes = enumerate(texto.split(MARCA_MONOESPACIO))
+    return "".join(_pre(p) if i % 2 else html.escape(p, quote=False) for i, p in partes)
+
+
+def _pre(parte: str) -> str:
+    return f"{PRE_ABRE}{html.escape(parte.strip(SALTO_DE_LINEA), quote=False)}{PRE_CIERRA}"
 
 
 def partir(texto: str) -> Iterator[str]:

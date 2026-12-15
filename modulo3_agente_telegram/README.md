@@ -1,14 +1,15 @@
 # Módulo 3 · agente de Telegram
 
-Publica en un grupo de Telegram los avisos de lluvia del Módulo 2, redactados por **Gemini Flash**
-para leerse en 10 segundos. El LLM solo redacta: cada número del mensaje sale del motor, del
-histórico del Excel o del impacto real, y el código lo comprueba antes de enviar. Si el LLM falla o
-cambia un dato, se envía una plantilla fija con los mismos datos.
+Publica en un grupo de Telegram los avisos de lluvia del Módulo 2 para leerse en 10 segundos. El
+código arma el mensaje agrupado por nivel, con una tabla por nivel (zona, earnings y ratio
+esperado); **Gemini Flash** redacta solo la sección "Acción de Operaciones". Cada número sale del
+motor, del histórico del Excel o del impacto real, y el código comprueba el texto del LLM antes de
+enviarlo. Si el LLM falla o cambia un dato, la acción sale de una plantilla fija.
 
 Además:
 
 - **Contexto histórico**: cuántas horas parecidas de marzo de 2024 (misma zona, franja y banda de
-  lluvia) se saturaron.
+  lluvia) se saturaron. Lo recibe el LLM para priorizar la acción; la tabla no lo muestra.
 - **Memoria**: no repite un bloque de la misma zona, nivel y pago dentro de `VENTANA_MEMORIA_MIN`.
 - **Resumen diario**: lo proyectado frente a lo que pasó, una vez al día.
 - **Alucinaciones**: cada texto rechazado queda en la tabla `alucinaciones` de la base del Módulo 2.
@@ -133,19 +134,47 @@ La demo no depende de que llueva ese día: repite una tarde de lluvia real de ma
 5. Mostrar en la base las alucinaciones (si hubo) y en `modulo2_motor_alertas/datos/repeticion.log`
    el origen de cada texto (`llm`, `llm_corregido`, `plantilla_alucinacion`, `plantilla_fallo_llm`).
 
-Un bloque se ve así (plantilla de respaldo, misma forma que pide el prompt):
+Un mensaje se ve así en Telegram (forma real; ratios ilustrativos; las tablas salen en
+monoespaciado y la acción es la de respaldo):
 
 ```
-🔴 ALTO · Santiago · lluvia moderada
-Sube earnings de 55 a 79 MXN antes de las 19:00
-Lluvia 2.9 mm/h en 1 h · ratio ~2.7 (se saturó en 5 de 10 horas parecidas de marzo)
+🚨 ALERTA OPERATIVA | MONTERREY
+Actualización 19:30 · lluvia fuerte · hasta 7.9 mm/h · 14 zonas
+
+🔴 CRÍTICO — 1 zona
+Zona      Earnings  Ratio
+Santiago  79 → 97   3.4
+⏰ Ajusta antes de las 20:00
+
+🟠 ALTO — 13 zonas
+Zona                Earnings  Ratio
+Centro              64 → 72   2.1
+Carretera Nacional  71 → 88   2.6
+…
+⏰ Ajusta antes de las 20:00
+
+⚠️ CAMBIOS RELEVANTES
+• Santiago: ALTO → CRÍTICO
+• Cumbres Poniente: MEDIO → ALTO
+
+📌 ACCIÓN DE OPERACIONES
+1. Ajusta las zonas CRÍTICO antes de las 20:00.
+2. Ajusta las zonas ALTO antes de las 20:00.
+
+Próxima evaluación 20:30
 ```
+
+Las secciones van de mayor a menor nivel (CRÍTICO, ALTO, MEDIO, BAJO), separadas también por hora
+límite; MEDIO dice "Mantén y vigila hasta las…". Los cierres van en "✅ TERMINAN". Las zonas que no
+cambiaron en la revisión no aparecen. La próxima evaluación es la revisión más la frecuencia del
+motor (una hora en `repetir`, `FRECUENCIA_MIN` en vivo). Los nombres de zona se muestran sin el
+prefijo `MTY_` ni guiones bajos.
 
 ## 5. Bandas de lluvia
 
 La intensidad sigue la clasificación de la OMM: **ligera** menos de 2.5 mm/h, **moderada** de 2.5
-a 7.6 mm/h, **fuerte** 7.6 mm/h o más. Es una palabra obligatoria del mensaje: el LLM no puede
-convertir una lluvia ligera en "tormenta".
+a 7.6 mm/h, **fuerte** 7.6 mm/h o más. El encabezado la imprime, y el LLM no puede nombrar una
+intensidad que los datos no traen ni convertir una lluvia ligera en "tormenta".
 
 En el Excel (`PRECIPITATION_MM`, igual en toda la ciudad) hay 44 horas con lluvia de 720, en 14
 días: 18 ligeras, 17 moderadas y 9 fuertes (máximo 10.3 mm/h). Las tres bandas quedan con
@@ -175,31 +204,35 @@ combinación de zona, franja y banda tiene menos de 3 horas, el mensaje omite es
 | Dato | Valor |
 |---|---|
 | Modelo | `gemini-3-flash-preview` |
-| Tokens medios de entrada por alerta | 268 (10 725 en 40 bloques) |
-| Tokens medios de salida por alerta | 91 (3 634 en 40 bloques; incluye el razonamiento) |
+| Tokens medios de entrada por alerta | 188 (7 504 en 40 bloques) |
+| Tokens medios de salida por alerta | 4 (172 en 40 bloques; incluye el razonamiento) |
 | Precio de entrada y de salida (USD por millón) | 0.50 y 3.00 (página de precios de Gemini, consultada el 14/12/2026) |
-| Costo por alerta | ≈ 0.0004 USD (268 × 0.50 + 91 × 3.00 = 407 / 1 000 000) |
+| Costo por alerta | ≈ 0.0001 USD (188 × 0.50 + 4 × 3.00 = 106 / 1 000 000) |
 
-Medido en la corrida de `repetir` del 12/03 descrita en la sección 11; los tokens incluyen los dos
-borradores rechazados del mensaje de las 20:00. El resumen diario no guarda tokens en su evento,
-así que no entra en la tabla. El diseño estimaba ~150 tokens de entrada y ~70 de salida por zona.
+Medido en la segunda corrida de `repetir` del 12/03 (sección 11), con el mensaje por nivel: el LLM
+solo escribe la acción, así que la salida bajó de 91 a 4 tokens por alerta. El resumen diario no
+guarda tokens en su evento, así que no entra en la tabla.
 
 ## 7. Decisiones técnicas
 
 - **Gemini Flash en el plan gratuito.** Redactar un aviso corto no necesita un modelo grande: Flash
   es rápido y la demo cuesta $0. La cuota es por proyecto, por eso hay dos claves.
-- **El LLM solo redacta, no decide.** El motor (Módulo 2) decide nivel, pago y hora; el LLM pone
-  esos datos en palabras. `verificar` comprueba que estén todos y que no haya números de más ni
-  un nivel, una intensidad o una "tormenta" que los datos no traen.
-  Si falla, hay un reintento diciéndole qué corregir y, si vuelve a fallar, la plantilla.
+- **El LLM solo redacta la acción, no decide.** El motor (Módulo 2) decide nivel, pago y hora, y
+  el código los pone en tablas exactas. El LLM escribe de 1 a 3 acciones priorizadas; `verificar`
+  comprueba que no traigan números de más ni un nivel, una intensidad o una "tormenta" que los
+  datos no traen. Si falla, hay un reintento diciéndole qué corregir y, si vuelve a fallar, la
+  acción de respaldo. Una respuesta cortada por el límite de tokens también va a respaldo.
+  Antes el LLM redactaba cada bloque y, en un mensaje de 14 zonas, omitía alguna cifra.
 - **LangChain solo en el borde.** Se usa en un archivo (`adaptadores/llm_langchain.py`) para el
   prompt y el cliente de Gemini. No hay agentes ni herramientas: el flujo es fijo y verificable.
   El dominio y la aplicación no conocen LangChain; cambiar de modelo es cambiar un adaptador.
   LangSmith está apagado (no se envía nada a terceros).
 - **Reintentos con backoff exponencial** (1, 2, 4 s… sin pasar `BACKOFF_MAX_S`) para cuota, 5xx,
   red y tiempo agotado. Los 400, 401 y 403 no se reintentan.
-- **Telegram en texto plano**, sin `parse_mode`: un carácter del LLM no puede romper el envío.
-  El límite de 4096 se mide en unidades UTF-16, como lo cuenta Telegram (un emoji cuenta dos).
+- **Telegram en HTML**, con todo el texto escapado: las tablas van en `<pre>` y un `<` o `&` del
+  LLM o de un nombre de zona se muestra literal, sin romper el envío. El LLM tampoco puede abrir
+  un bloque de tabla. El límite de 4096 se mide sobre el texto visible en unidades UTF-16, como lo
+  cuenta Telegram (un emoji cuenta dos); el texto se parte antes de convertirlo a HTML.
 - **Telegram con httpx2 y no con `urllib`** (lo que decía el diseño): httpx2 ya llega como
   dependencia de google-genai y da tiempos de espera y errores de red claros. Como anota cada
   petición con su URL, y la de Telegram lleva el token, su logger se silencia por debajo de ERROR.
@@ -280,7 +313,7 @@ Las pruebas `e2e` ejecutan `agente.py` como subproceso contra un Gemini y un Tel
 `probar`), las alucinaciones con reintento y plantilla, Gemini y Telegram caídos, la memoria, los
 casos frontera (variables vacías o fuera de rango, `.env` del agente ausente, fecha de `resumen`
 fuera de marzo en repetición, respuesta cortada, textos de más de 4096 caracteres) y la seguridad
-(ningún token ni clave en salidas, registro ni base; texto plano sin `parse_mode`; URLs no
+(ningún token ni clave en salidas, registro ni base; HTML del LLM escapado; URLs no
 permitidas; zonas con comillas). Una de ellas clona la rama en una carpeta temporal y sigue este
 README (`uv sync`, copiar los `.env.example`, `probar`, `repetir`).
 
@@ -290,7 +323,7 @@ publican en el grupo.
 
 ### Resultado de la demo con Gemini real
 
-Corrida del 14/12/2026 con `gemini-3-flash-preview` y el grupo de Telegram reales:
+Corridas del 14/12/2026 con `gemini-3-flash-preview` y el grupo de Telegram reales:
 
 - `probar`: `Telegram: ok` y `Gemini: ok (gemini-3-flash-preview)`.
 - `pytest -m red`: 2 passed (redacción real que pasa la verificación y publicación real).
@@ -298,17 +331,17 @@ Corrida del 14/12/2026 con `gemini-3-flash-preview` y el grupo de Telegram reale
 - `repetir --desde 2024-03-12T17 --hasta 2024-03-12T22`: salida 0, 40 bloques (14 aperturas,
   3 escalamientos, 23 subidas) en 3 mensajes, más el resumen del 12/03.
 
-| Mensaje | Bloques | Origen del texto | Detalle |
+| Mensaje | Bloques | 1.ª corrida (un bloque por zona) | 2.ª corrida (mensaje por nivel) |
 |---|---|---|---|
-| 19:00 | 14 aperturas | `llm` | primer intento |
-| 20:00 | 11 subidas y 3 escalamientos | `plantilla_alucinacion` | intento 1 omitió el pago `79` de Santiago; intento 2 omitió la intensidad `fuerte` |
-| 21:00 | 12 subidas | `llm` | primer intento |
-| Resumen 12/03 | 40 alertas | `llm` | primer intento |
+| 19:00 | 14 aperturas | `llm` | `llm` |
+| 20:00 | 11 subidas y 3 escalamientos | `plantilla_alucinacion`: omitió el pago `79` y luego la intensidad `fuerte` | `llm` |
+| 21:00 | 12 subidas | `llm` | `llm` |
+| Resumen 12/03 | 40 alertas | `llm` | `llm` |
 
-3 de 4 mensajes salieron del LLM al primer intento, así que el prompt se deja como está. Las dos
-alucinaciones registradas fueron cifras **omitidas** en un mensaje de 14 bloques; en ningún intento
-el LLM inventó cifras. La verificación hizo su trabajo: el mensaje de las 20:00 salió con la
-plantilla en vez de publicar un texto incompleto.
+En la primera corrida el LLM redactaba los 14 bloques y, aunque no inventó cifras, omitió alguna
+en el mensaje más largo; además, los mensajes eran difíciles de leer. Con el mensaje por nivel, el
+código pone las cifras en tablas y el LLM solo prioriza la acción: 4 de 4 mensajes salieron del
+LLM al primer intento, sin alucinaciones.
 
 Para repetir la medición:
 

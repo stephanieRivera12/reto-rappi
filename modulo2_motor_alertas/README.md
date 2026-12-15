@@ -28,11 +28,26 @@ Una variable ausente o fuera de rango detiene el arranque con un mensaje de una 
 
 ## Cómo decide
 
+### Dónde está el motor de decisión
+
+El código está en [`motor_alertas/dominio/`](motor_alertas/dominio/):
+
+| Archivo | Qué hace |
+|---|---|
+| [`motor.py`](motor_alertas/dominio/motor.py) | Punto de entrada: `MotorReglasModulo1` toma una decisión por zona y elige las zonas secundarias |
+| [`proyeccion.py`](motor_alertas/dominio/proyeccion.py) | Fórmulas: ratio proyectado por la lluvia, nivel de riesgo y pago recomendado |
+| [`decision.py`](motor_alertas/dominio/decision.py) | Reglas: cuándo abrir, escalar, subir o cerrar una alerta (`decidir_zona`) |
+
+La explicación está en [`motor_decision.html`](docs/motor_decision.html) (una página, con un ejemplo)
+y en [`motor_decision.md`](docs/motor_decision.md) (reglas y fórmulas en detalle).
+
+### Niveles y avisos
+
 Si llueve, el ratio proyectado de cada zona da un nivel: **BAJO** (por debajo de 1.51), **MEDIO**
 (entre 1.51 y 1.8), **ALTO** (desde 1.8; sube el earnings) o **CRÍTICO** (el pago necesario pasa el
 tope de 97 MXN; recomienda el tope). BAJO y MEDIO solo piden vigilar. Cada zona tiene a lo más una
 alerta abierta, que avisa al abrir, al escalar a un nivel mayor, al subir el pago 5 MXN o más y al
-cerrar si se había subido el pago. Detalle y fórmulas en [`motor_decision.md`](docs/motor_decision.md).
+cerrar si se había subido el pago.
 
 `NIVELES_RIESGO` activa o desactiva cada nivel con un JSON:
 `NIVELES_RIESGO='{"BAJO": true, "MEDIO": true, "ALTO": true, "CRITICO": true}'`. Si falta, los

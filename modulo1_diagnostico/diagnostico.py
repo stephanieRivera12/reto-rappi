@@ -1,18 +1,18 @@
 """Módulo 1 · Diagnóstico operacional de oferta y demanda de repartidores.
 
 Script reproducible: responde P1–P5 y H-A con los datos de `rappi_delivery_case_data.xlsx`,
-dibuja una figura por hallazgo y escribe `salidas/parametros_modulo2.json`,
-`resumen_hallazgos.md` y `reporte.html`.
+dibuja una figura por hallazgo y escribe `salidas/parametros_modulo2.json`
+y `reporte.html`.
 
 Uso:
     uv run python modulo1_diagnostico/diagnostico.py                 # análisis completo
     uv run python modulo1_diagnostico/diagnostico.py --etapas p1,p2  # base + esas etapas y sus previas (para iterar)
 
-Cada número del texto sale de `hallazgos`; las plantillas solo llevan marcadores.
+Cada número del texto sale de `hallazgos`; la plantilla solo lleva marcadores.
 """
 
 # ==================== Configuración
-import argparse, base64, html, json, os, re, sys, time
+import argparse, base64, html, io, json, os, re, sys, time
 from dataclasses import asdict, is_dataclass
 from datetime import date
 from pathlib import Path
@@ -51,6 +51,7 @@ FRECUENCIA_HORA_PICO = 0.3
 SEMILLA = 42
 N_BOOTSTRAP = 2000
 NIVEL_IC = 0.95
+PORCENTAJE = 100
 MIN_DIAS_IC = 5
 MIN_ZONA_HORAS_GRUPO = 20
 N_HORAS_PICO_ZONA = 6
@@ -199,6 +200,7 @@ plt.rcParams.update({
 
 # ==================== Estado y utilidades
 sys.path.insert(0, str(DIR_MODULO))
+import graficas_reporte
 from contrato_modulo2.construccion import construir_parametros
 from contrato_modulo2.escritura import EscritorJson
 from contrato_modulo2.tipos import Estimacion
@@ -2322,25 +2324,15 @@ def p5():
         "pero el pago se fija mirando la demanda; con {P5.n_dias} días, los errores agrupados por fecha son el único respaldo de los IC y de la prueba de las líneas paralelas."))
 
 # ==================== Reporte
-# reporte.html (spec 6, «Reporte»): la maqueta y su estilo viven en reporte_plantilla.html; aquí se registran en `hallazgos`
-# los valores que solo muestra el reporte (franja «Línea base» y mini-series de los KPI) y se arman los bloques repetidos.
+# reporte.html: la maqueta y su estilo viven en reporte_plantilla.html y las gráficas SVG en graficas_reporte.py; aquí se registran
+# en `hallazgos` los valores que solo muestra el reporte y se arman las gráficas y las filas de tablas.
 RUTA_PLANTILLA_REPORTE = DIR_MODULO / "reporte_plantilla.html"
 RUTA_REPORTE = DIR_MODULO / "reporte.html"
-RUTA_RESUMEN = DIR_MODULO / "resumen_hallazgos.md"
-PASO_ESCALA_EARNINGS = 5.0                 # la barra del pago normal va del múltiplo de este paso bajo el earnings mínimo al múltiplo sobre el máximo
-TAM_MINISERIE = (140, 44)                  # ancho y alto (unidades del viewBox) de la mini-serie de cada KPI
-MARGEN_MINISERIE = 4                       # margen vertical de la línea dentro de la mini-serie
-PORCENTAJE = 100
-# Tarjeta por hallazgo: sección (ancla, prefijo de sus figuras y de sus conclusiones) → (conclusión principal, clave del veredicto)
-SECCIONES_REPORTE = {"e0": ("E0.niveles", None), "p1": ("P1.horas", "P1.veredicto"), "ha": ("HA.hipotesis", "HA.veredicto"),
-                     "p2": ("P2.hipotesis", "P2.veredicto"), "p3": ("P3.hipotesis", "P3.veredicto_desigual"),
-                     "p4": ("P4.hipotesis", "P4.veredicto"), "p5": ("P5.hipotesis", "P5.veredicto")}
-VEREDICTOS_REPORTE = (("se confirma", "ok", "Se confirma"), ("se descarta", "no", "Se descarta"))
-VEREDICTO_TENDENCIA_REPORTE = ("tend", "Tendencia")
-# Bloques del resumen ya rellenado que el reporte no repite (los muestran la franja «Línea base» y la tabla del Módulo 2)
-OMITIDOS_RESUMEN = ("Datos", "Valores para el módulo siguiente")
-LIMITACIONES_RESUMEN = "Limitaciones"
-TITULO_BLOQUE = re.compile(r"^\*\*([^*]+?)[.:]?\*\*")
+N_ZONAS_DESTACADAS = 3                     # zonas con más saturación en hora pico seca que se nombran y se resaltan
+MXN_POR_MIL = 1000
+FIGURAS_APOYO = ("p2_2_mecanismo", "p3_por_que_zonas", "p5_interaccion_pago_lluvia")   # las que el anexo muestra completas
+TAM_GRAFICA_PAGO, DPI_GRAFICA_PAGO = (11, 4), 130
+C_FONDO_GRAFICA = "#fafbfe"                # fondo de las tarjetas de gráfica en el CSS del reporte
 
 
 class PlantillaReporte(Template):
@@ -2354,16 +2346,9 @@ class _ValoresReporte(dict):
         return html.escape(rellenar("{" + marcador + "}"))
 
 
-def registrar_reporte():
-    """Valores de la franja «Línea base» y series diarias de los KPI, calculados con `d`."""
-    hoy = date.today()
-    registrar("reporte.fecha_generacion", f"{hoy.day} de {MESES_ES[hoy.month - 1]} de {hoy.year}")
-    registrar("reporte.n_horas_dia", int(d.HOUR.nunique()))
-    registrar("reporte.hora_inicial", int(d.HOUR.min()))
-    registrar("reporte.hora_final", int(d.HOUR.max()))
-    registrar("reporte.tipo_umbral", hallazgos["P3.tipo_umbral"].replace("_", " "))
-
-    # Tabla de categorías del ratio: cortes de la configuración y zona-horas y pedidos del mes en cada una.
+def registrar_tablas_reporte():
+    """Tablas de definiciones del anexo: categorías del ratio y tramos de lluvia."""
+    # Categorías del ratio: cortes de la configuración y zona-horas y pedidos del mes en cada una.
     # Saludable incluye sus dos extremos; Saturación es la misma de todo el análisis (`d.sat`)
     categoria = np.select([d.sat, d.ratio > RATIO_SALUDABLE[1], d.ratio >= RATIO_SALUDABLE[0], d.ratio >= CORTES_RATIO[0], d.ratio < CORTES_RATIO[0]],
                           list(CATEGORIAS_RATIO)[::-1], default="")
@@ -2389,126 +2374,146 @@ def registrar_reporte():
         registrar(f"{clave}.dias", int(filas.DATE.nunique()))
         registrar(f"{clave}.pct_saturadas", float(filas.sat.mean()))
 
-    escala = (float(np.floor(d.EARNINGS.min() / PASO_ESCALA_EARNINGS) * PASO_ESCALA_EARNINGS),
-              float(np.ceil(d.EARNINGS.max() / PASO_ESCALA_EARNINGS) * PASO_ESCALA_EARNINGS))
-    registrar("reporte.escala_earnings.minimo", escala[0])
-    registrar("reporte.escala_earnings.maximo", escala[1])
 
-    def posicion(mxn):
-        return (mxn - escala[0]) / (escala[1] - escala[0]) * PORCENTAJE
+def registrar_reporte():
+    """Valores que solo muestra el reporte, calculados con `d` y con los hallazgos de las etapas."""
+    registrar_tablas_reporte()
+    registrar("reporte.tipo_umbral", hallazgos["P3.tipo_umbral"].replace("_", " "))
 
-    registrar("reporte.rango.pos_minimo", posicion(hallazgos["E0.rango_normal.minimo"]))
-    registrar("reporte.rango.pos_mediana", posicion(hallazgos["E0.rango_normal.mediana"]))
-    registrar("reporte.rango.ancho", posicion(hallazgos["E0.rango_normal.maximo"]) - hallazgos["reporte.rango.pos_minimo"])
+    # Horas en palabras: franjas pico y franjas con pago ineficiente
+    pico = graficas_reporte.rachas(hallazgos["E0.horas_pico"])
+    registrar("reporte.franjas_pico", tuple(f"{a}–{b} h" for a, b in pico))
+    registrar("reporte.inicios_pico", tuple(a for a, _ in pico))
+    registrar("reporte.franjas_ineficiente",
+              tuple(f"entre las {a} y {b} h" if a != b else f"a las {a} h" for a, b in graficas_reporte.rachas(hallazgos["P4.horas_ineficiente"])))
+    registrar("reporte.dias_peores", tuple(date.fromisoformat(f).day for f in hallazgos["P4.dias_resaltados"]))
 
-    dia = pd.to_datetime(d.DATE)
-    fechas = pd.DatetimeIndex(sorted(dia.unique()))
+    # Zonas: las que más se saturan sin lluvia ni pago extra, y las sensibles a la lluvia (la última es la de menor margen)
+    sin_extra = d[d.pico & (d.tramo == "Seco") & ~d.pago_extra]
+    por_zona = sin_extra.groupby("ZONE").sat.mean().sort_values(ascending=False, kind="stable")
+    registrar("reporte.sat_por_zona", tuple((zona, float(v)) for zona, v in por_zona.items()))
+    registrar("reporte.n_zonas_destacadas", N_ZONAS_DESTACADAS)
+    registrar("reporte.zonas_mas_saturadas", tuple(graficas_reporte.nombre_corto(z) for z in por_zona.index[:N_ZONAS_DESTACADAS]))
+    *claras, justa = hallazgos["P3.zonas_sensibles"]
+    registrar("reporte.zonas_claras", tuple(claras))
+    registrar("reporte.zona_justa", justa)
+    for extremo in ("max", "min"):
+        registrar(f"reporte.zona_{extremo}", graficas_reporte.nombre_corto(hallazgos[f"P1.zona_{extremo}"]))
 
-    def por_dia(valores):
-        return valores.groupby(dia).sum().reindex(fechas, fill_value=0)
+    # Caídas de repartidores en positivo, para escribir «bajan X %»
+    for clave, cambio in (("fuerte", hallazgos["P2.cambio_repartidores_pct.fuerte"].valor),
+                          ("sensibles", hallazgos["P3.cambio_repartidores_pct_sensibles"]), ("resto", hallazgos["P3.cambio_repartidores_pct_resto"])):
+        registrar(f"reporte.caida_repartidores.{clave}", -cambio)
 
-    saturadas, en_pico = por_dia(d.sat.astype(int)), por_dia((d.sat & d.pico).astype(int))
-    registrar("reporte.serie.fechas", tuple(f.date().isoformat() for f in fechas))
-    registrar("reporte.serie.saturadas", tuple(int(v) for v in saturadas))
-    registrar("reporte.serie.pct_pico", tuple(float(p / s) if s else 0.0 for p, s in zip(en_pico, saturadas)))
-    registrar("reporte.serie.mxn_ineficiente", tuple(float(v) for v in por_dia(d.extra.where(d.clase == "Ineficiente", 0.0))))   # clase de P4
-    registrar("reporte.serie.mm_max", tuple(float(v) for v in d.PRECIPITATION_MM.groupby(dia).max().reindex(fechas)))
+    # Saturación en hora pico con y sin pago extra, en seco y con lluvia, y la zona menos afectada cuando llueve
+    for tiempo, filas in (("seco", d[d.pico & (d.tramo == "Seco")]), ("lluvia", d[d.pico & (d.tramo != "Seco")])):
+        for pago, con_extra in (("normal", False), ("extra", True)):
+            registrar(f"reporte.sat_pico.{tiempo}.{pago}", float(filas.sat[filas.pago_extra == con_extra].mean()))
+    lluvia_sin_extra = d[d.pico & (d.tramo != "Seco") & ~d.pago_extra]
+    registrar("reporte.sat_pico_lluvia_zona_min", float(lluvia_sin_extra.groupby("ZONE").sat.mean().min()))
 
+    # Por hora del día: % saturado de cada grupo (con al menos MIN_ZONA_HORAS_GRUPO zona-horas), pago que sobra y pago que falta
+    for grupo, filas in (("lluvia", d[d.tramo != "Seco"]), ("normal", d[(d.tramo == "Seco") & ~d.pago_extra]),
+                         ("extra", d[(d.tramo == "Seco") & d.pago_extra])):
+        por_hora = filas.groupby("HOUR").sat.agg(["mean", "size"])
+        registrar(f"reporte.sat_por_hora.{grupo}",
+                  {int(h): float(v) for h, v in por_hora["mean"][por_hora["size"] >= MIN_ZONA_HORAS_GRUPO].items()})
 
-def miniserie_svg(valores, nombre):
-    """Mini-serie diaria (línea con área degradada) escalada entre el mínimo y el máximo de `valores`."""
-    ancho, alto = TAM_MINISERIE
-    minimo, rango = min(valores), (max(valores) - min(valores)) or 1
-    puntos = " ".join(f"{i * ancho / (len(valores) - 1):.1f},{alto - MARGEN_MINISERIE - (v - minimo) / rango * (alto - 2 * MARGEN_MINISERIE):.1f}"
-                      for i, v in enumerate(valores))
-    return (f'<svg class="spark" id="serie-{nombre}" viewBox="0 0 {ancho} {alto}" preserveAspectRatio="none" aria-hidden="true">'
-            f'<defs><linearGradient id="degradado-{nombre}" x1="0" y1="0" x2="0" y2="1">'
-            f'<stop class="s-arriba" offset="0"/><stop class="s-abajo" offset="1"/></linearGradient></defs>'
-            f'<polygon points="0,{alto} {puntos} {ancho},{alto}" fill="url(#degradado-{nombre})"/><polyline points="{puntos}"/></svg>')
+    def suma_por_hora(valores):
+        return valores.groupby(d.HOUR).sum().reindex(graficas_reporte.HORAS, fill_value=0)
 
-
-def etiqueta_veredicto(veredicto):
-    """Etiqueta de la tarjeta («Se confirma», «Se descarta» o «Tendencia») según el veredicto calculado."""
-    clase, rotulo = next(((c, r) for inicio, c, r in VEREDICTOS_REPORTE if veredicto.startswith(inicio)), VEREDICTO_TENDENCIA_REPORTE)
-    return f'<span class="verd {clase}">{rotulo}</span>'
-
-
-def html_de_markdown(texto):
-    """Texto ya rellenado → HTML escapado, con **negrita** y `código`."""
-    texto = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html.escape(texto))
-    return re.sub(r"`(.+?)`", r"<code>\1</code>", texto)
-
-
-def figura_base64(clave):
-    """La figura tal como se escribió en DIR_FIGURAS, incrustada en PNG base64."""
-    datos = base64.b64encode((DIR_FIGURAS / f"{clave}.png").read_bytes()).decode("ascii")
-    return f'<figure class="fig"><img src="data:image/png;base64,{datos}" alt="{clave}"></figure>'
+    registrar("reporte.miles_ineficientes_por_hora", tuple(float(v) / MXN_POR_MIL for v in suma_por_hora(d.extra.where(d.clase == "Ineficiente", 0.0))))
+    registrar("reporte.sin_extra_por_hora", tuple(int(v) for v in suma_por_hora(d.sat & ~d.pago_extra)))
 
 
-def partes_del_resumen(resumen):
-    """(bloques por pregunta, limitaciones) del resumen rellenado; sin título, figuras ni los bloques de OMITIDOS_RESUMEN."""
-    bloques, limitaciones, seccion = [], [], None
-    for linea in resumen.splitlines():
-        titulo = TITULO_BLOQUE.match(linea)
-        if titulo:
-            seccion = titulo.group(1)
-            if seccion == LIMITACIONES_RESUMEN:   # el título lo pone la tarjeta de limitaciones
-                continue
-        if not linea.strip() or linea.startswith(("# ", "![")) or seccion in OMITIDOS_RESUMEN:
-            continue
-        if seccion == LIMITACIONES_RESUMEN:
-            limitaciones.append(linea.removeprefix("- "))
-        else:
-            bloques.append(linea)
-    return bloques, limitaciones
+def imagen(datos, alt):
+    """PNG incrustado en base64."""
+    return f'<img src="data:image/png;base64,{base64.b64encode(datos).decode("ascii")}" alt="{alt}">'
 
 
-def bloques_reporte(resumen):
+def grafica_pago_por_hora():
+    """Versión simple de la dispersión de la Etapa 0: pago de cada zona-hora según la hora del día."""
+    fig, ax = plt.subplots(figsize=TAM_GRAFICA_PAGO)
+    minimo, maximo = hallazgos["E0.rango_normal.minimo"], hallazgos["E0.rango_normal.maximo"]
+    ax.axhspan(minimo, maximo, color=C_BANDA_NORMAL, zorder=0, label=f"Pago normal ({minimo:g}–{maximo:g} MXN)")
+    for i, hora in enumerate(hallazgos["E0.horas_pico"]):
+        ax.axvspan(hora - 0.5, hora + 0.5, color=C_BANDA_PICO, zorder=0, label="Horas pico" if i == 0 else None)
+    horas = d.HOUR + np.random.default_rng(SEMILLA).uniform(-JITTER_HORA, JITTER_HORA, len(d))
+    for nivel, rotulo in (("Normal", None), ("Recargo", "Recargo"), ("Alto", "Nivel alto")):
+        filas, clave = d.nivel == nivel, f"E0.nivel.{nivel.lower()}"
+        ax.scatter(horas[filas], d.EARNINGS[filas], s=9 if rotulo else 5, color=C_NIVEL[nivel], alpha=0.6 if rotulo else 0.25, lw=0, zorder=2,
+                   label=rotulo and f"{rotulo} ({hallazgos[clave + '.desde']:g}–{hallazgos[clave + '.hasta']:g} MXN)")
+    ax.set_xticks(graficas_reporte.HORAS); ax.set_xlim(-0.6, 23.6); ax.grid(visible=False)
+    ax.set_xlabel("Hora del día"); ax.set_ylabel("Pago por pedido (MXN)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=4, markerscale=2.5)
+    salida = io.BytesIO()
+    fig.savefig(salida, format="png", dpi=DPI_GRAFICA_PAGO, facecolor=C_FONDO_GRAFICA)
+    plt.close(fig)
+    return imagen(salida.getvalue(), "Pago por pedido según la hora del día")
+
+
+def filas_dias_ineficiente():
+    """Filas de la tabla de días con gasto ineficiente: día, horas y MXN pagados de más."""
+    filas = []
+    for fecha, del_dia in d[(d.clase == "Ineficiente") & (d.extra > 0)].groupby("DATE"):
+        dia = date.fromisoformat(str(fecha)[:10])
+        horas = _lista_en_texto(sorted(int(h) for h in del_dia.HOUR.unique()), "d")
+        filas.append(f'<tr><td>{dia.day} de {MESES_ES[dia.month - 1]}</td><td>{horas} h</td><td class="n">{del_dia.extra.sum():,.0f} MXN</td></tr>')
+    return "\n".join(filas)
+
+
+def filas_ic_zonas():
+    """Filas de la tabla de intervalos con la diferencia de cada zona sensible frente al resto."""
+    return "\n".join(
+        f"<tr><td>{html.escape(graficas_reporte.nombre_corto(zona))} frente al resto</td>"
+        + rellenar("<td>{P3.diferencia_vs_resto.%s:+.2f}</td><td>{P3.diferencia_vs_resto.%s|ic_inferior:+.2f} a "
+                   "{P3.diferencia_vs_resto.%s|ic_superior:+.2f}</td><td>{P3.diferencia_vs_resto.%s|dias} días</td></tr>" % ((zona,) * 4))
+        for zona in hallazgos["P3.zonas_sensibles"])
+
+
+def bloques_reporte():
     """HTML de los marcadores `$bloque` de la plantilla."""
-    bloques, limitaciones = partes_del_resumen(resumen)
-    salida = {
-        "celdas_horas_pico": "".join(f'<i class="on" title="{h} h"></i>' if h in hallazgos["E0.horas_pico"] else f'<i title="{h} h"></i>'
-                                     for h in range(hallazgos["reporte.hora_inicial"], hallazgos["reporte.hora_final"] + 1)),
-        "miniserie_saturadas": miniserie_svg(hallazgos["reporte.serie.saturadas"], "saturadas"),
-        "miniserie_pico": miniserie_svg(hallazgos["reporte.serie.pct_pico"], "pico"),
-        "miniserie_mxn": miniserie_svg(hallazgos["reporte.serie.mxn_ineficiente"], "mxn"),
-        "miniserie_lluvia": miniserie_svg(hallazgos["reporte.serie.mm_max"], "lluvia"),
-        "resumen": "".join(f"<p>{html_de_markdown(b)}</p>" for b in bloques),
-        "limitaciones": "".join(f"<li>{html_de_markdown(x)}</li>" for x in limitaciones),
+    ligera, moderada = CORTES_LLUVIA
+    rangos = (f"hasta {ligera:g} mm/h", f"{ligera:g} a {moderada:g} mm/h", f"más de {moderada:g} mm/h")
+    aumentos = [hallazgos[f"P2.efecto_lluvia.{t.lower()}"].valor for t in TRAMOS[1:]]
+    zonas = sorted(hallazgos["P3.zonas"], key=lambda z: -hallazgos[f"P3.aumento.{z}"].valor)
+    return {
+        "grafica_pago": grafica_pago_por_hora(),
+        "grafica_saturacion": graficas_reporte.saturacion_por_hora_y_zona(
+            {g: hallazgos[f"reporte.sat_por_hora.{g}"] for g in ("lluvia", "normal", "extra")},
+            hallazgos["reporte.sat_por_zona"], hallazgos["E0.horas_pico"], N_ZONAS_DESTACADAS),
+        "grafica_lluvia": graficas_reporte.efecto_de_la_lluvia(list(zip(TRAMOS[1:], rangos, aumentos))),
+        "grafica_zonas": graficas_reporte.ratio_por_zona(
+            [(z, hallazgos[f"P3.ratio_seco.{z}"], hallazgos[f"P3.ratio_lluvia.{z}"]) for z in zonas],
+            CORTE_SATURACION, hallazgos["P3.zonas_sensibles"]),
+        "grafica_pago_por_hora": graficas_reporte.pago_por_hora(hallazgos["reporte.miles_ineficientes_por_hora"], hallazgos["reporte.sin_extra_por_hora"]),
+        "grafica_pago_y_saturacion": graficas_reporte.saturacion_con_y_sin_pago_extra(
+            [(rotulo, hallazgos[f"reporte.sat_pico.{t}.normal"], hallazgos[f"reporte.sat_pico.{t}.extra"])
+             for t, rotulo in (("seco", "Sin lluvia"), ("lluvia", "Con lluvia"))]),
+        "filas_dias_ineficiente": filas_dias_ineficiente(),
+        "filas_ic_zonas": filas_ic_zonas(),
+        "figuras_apoyo": "\n".join(f'<figure class="fig">{imagen((DIR_FIGURAS / f"{f}.png").read_bytes(), f)}</figure>' for f in FIGURAS_APOYO),
     }
-    for seccion, (principal, clave_veredicto) in SECCIONES_REPORTE.items():
-        resto = [k for k in conclusiones if k.startswith(f"{seccion.upper()}.") and k != principal]
-        salida[f"principal_{seccion}"] = html_de_markdown(rellenar(conclusiones[principal]))
-        salida[f"detalle_{seccion}"] = "".join(f"<p>{html_de_markdown(rellenar(conclusiones[k]))}</p>" for k in resto)
-        salida[f"figuras_{seccion}"] = "".join(figura_base64(f) for f in figs if f.startswith(f"{seccion}_"))
-        if clave_veredicto:
-            salida[f"veredicto_{seccion}"] = etiqueta_veredicto(hallazgos[clave_veredicto])
-    return salida
 
 
-def escribir_reporte(resumen):
-    """Rellena reporte_plantilla.html con `hallazgos`, el resumen y las figuras, y escribe reporte.html."""
+def escribir_reporte():
+    """Rellena reporte_plantilla.html con `hallazgos` y las gráficas, y escribe reporte.html."""
     registrar_reporte()
     plantilla = PlantillaReporte(RUTA_PLANTILLA_REPORTE.read_text(encoding="utf-8"))
-    RUTA_REPORTE.write_text(plantilla.substitute(_ValoresReporte(bloques_reporte(resumen))), encoding="utf-8")
+    RUTA_REPORTE.write_text(plantilla.substitute(_ValoresReporte(bloques_reporte())), encoding="utf-8")
     return RUTA_REPORTE
 
 
 # ==================== cierre
 def cierre():
-    """Cierre · parámetros del Módulo 2, resumen de una página y reporte."""
+    """Cierre · parámetros del Módulo 2 y reporte."""
     global ruta_json, ruta_reporte
-    # Cierre: parámetros para el módulo siguiente, resumen de una página y reporte
     ruta_json = EscritorJson().escribir(construir_parametros(hallazgos))
     registrar("cierre.archivo_json", ruta_json.relative_to(DIR_MODULO).as_posix())
-
-    plantilla_resumen = (DIR_MODULO / "resumen_plantilla.md").read_text(encoding="utf-8")
-    resumen = rellenar(plantilla_resumen)
-    RUTA_RESUMEN.write_text(resumen, encoding="utf-8")
-    ruta_reporte = escribir_reporte(resumen)
+    ruta_reporte = escribir_reporte()
 
     print("\nArchivos escritos:")
-    for ruta in (ruta_json, RUTA_RESUMEN, ruta_reporte, DIR_FIGURAS):
+    for ruta in (ruta_json, ruta_reporte, DIR_FIGURAS):
         print(f"- {ruta.relative_to(RAIZ).as_posix()}")
 
 

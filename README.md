@@ -45,17 +45,16 @@ Abre `modulo1_diagnostico/reporte.html` en el navegador.
 | **P4** · Calibración del earnings | Cuánto pago extra fue ineficiente y cuántas horas saturadas no tuvieron incentivo |
 | **P5** · Earnings y repartidores | Cuántos repartidores suma cada nivel de pago y si el efecto cambia con la lluvia |
 
-Cada pregunta tiene su hipótesis, su veredicto (se confirma, se descarta o tendencia), una gráfica
-y su conclusión. Las definiciones y criterios están en [`plan_analisis.md`](plan_analisis.md).
+Cada etapa imprime en la consola su hipótesis, su veredicto (se confirma, se descarta o tendencia) y
+su conclusión; el reporte reúne lo esencial. Las definiciones y criterios están en [`plan_analisis.md`](plan_analisis.md).
 
 ### Resultados
 
 Al ejecutarse, el script genera:
 
-- **`modulo1_diagnostico/reporte.html`**: reporte tipo dashboard que funciona sin internet. La primera
-  página es el resumen; después, una tarjeta por hallazgo con su gráfica, las limitaciones y los
-  valores para el Módulo 2. Se puede imprimir a PDF.
-- **`modulo1_diagnostico/resumen_hallazgos.md`**: resumen de una página.
+- **`modulo1_diagnostico/reporte.html`**: reporte que funciona sin internet. La primera página es el
+  resumen de hallazgos; después, cuándo y dónde se satura, el efecto de la lluvia, el pago extra y las
+  limitaciones. El anexo técnico va plegado al final. Se puede imprimir a PDF.
 - **`modulo1_diagnostico/figuras/`**: las 14 gráficas en PNG.
 - **`modulo1_diagnostico/salidas/parametros_modulo2.json`**: parámetros para el Módulo 2, validados
   contra un esquema JSON antes de escribirse.
@@ -150,7 +149,8 @@ mínimo de subida, frecuencia) se ajusta en el `.env`.
 
 - [`modulo2_motor_alertas/README.md`](modulo2_motor_alertas/README.md): variables del `.env`, códigos
   de salida, salidas y limitaciones.
-- [`motor_decision.md`](modulo2_motor_alertas/docs/motor_decision.md): fórmulas y reglas del motor.
+- [`motor_decision.html`](modulo2_motor_alertas/docs/motor_decision.html): fórmulas y reglas del motor en
+  una página, con un ejemplo. El detalle está en [`motor_decision.md`](modulo2_motor_alertas/docs/motor_decision.md).
 - Diagramas: [arquitectura](modulo2_motor_alertas/docs/modelo-alertas-puertos-adaptadores-y-outbox-light.svg),
   [secuencia](modulo2_motor_alertas/docs/modelo-secuencia.svg) y
   [modelo de datos](modulo2_motor_alertas/docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg).
@@ -209,8 +209,8 @@ simulan Gemini y Telegram con un servidor HTTP local.
 ├── docs/superpowers/                  # diseños (spec) y planes de implementación
 ├── modulo1_diagnostico/
 │   ├── diagnostico.py                 # análisis completo + generación del reporte
+│   ├── graficas_reporte.py            # gráficas SVG del reporte
 │   ├── reporte_plantilla.html         # maqueta del reporte
-│   ├── resumen_plantilla.md           # maqueta del resumen
 │   ├── contrato_modulo2/              # construcción y validación del JSON para el Módulo 2
 │   └── tests/                         # pruebas del contrato y de las afirmaciones
 ├── modulo2_motor_alertas/

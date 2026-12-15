@@ -10,15 +10,18 @@ from escenario_agente import (
     HASTA_DEMO,
     HASTA_REAPERTURA,
     ORIGEN_ALUCINACION,
+    ORIGEN_FALLO_LLM,
     ORIGEN_LLM,
     SALIDA_INVALIDA,
     SALIDA_OK,
     revisiones_con_salida,
 )
+from agente_telegram.dominio.formato import nombre_visible
 from insumos_agente import RUTA_EXCEL_REAL
 from motor_alertas.adaptadores.excel_zonas import ExcelZonas
 from servicios_falsos_agente import (
     MARCA_LLM,
+    lo_escribio_el_llm,
     cortado_por_tokens,
     muy_largo,
     que_se_comporte,
@@ -73,15 +76,16 @@ def test_resumen_sin_alertas_acepta_el_cero_que_escribe_el_llm(escenario, telegr
     assert textos_enviados(telegram)[0].startswith(MARCA_LLM)
 
 
-def test_llm_cortado_en_14_zonas_publica_la_plantilla_con_todas(escenario, gemini, telegram):
+def test_llm_cortado_por_tokens_publica_la_accion_de_respaldo_con_todas_las_zonas(escenario, gemini, telegram):
     que_se_comporte(gemini, cortado_por_tokens)
 
     proceso = escenario.correr("repetir", "--desde", DESDE_DEMO, "--hasta", HASTA_DEMO)
 
     assert proceso.returncode == SALIDA_OK, proceso.stderr
-    assert set(escenario.origenes(escenario.log_repeticion)) == {ORIGEN_ALUCINACION}
+    assert set(escenario.origenes(escenario.log_repeticion)) == {ORIGEN_FALLO_LLM}
     primero = textos_enviados(telegram)[0]
-    assert all(zona.nombre in primero for zona in ExcelZonas(RUTA_EXCEL_REAL).leer())
+    assert not lo_escribio_el_llm(primero)
+    assert all(nombre_visible(zona.nombre) in primero for zona in ExcelZonas(RUTA_EXCEL_REAL).leer())
 
 
 def test_texto_de_mas_de_4096_sale_en_varios_mensajes(escenario, gemini, telegram):
@@ -93,7 +97,7 @@ def test_texto_de_mas_de_4096_sale_en_varios_mensajes(escenario, gemini, telegra
     trozos = textos_enviados(telegram)
     assert len(trozos) > 1
     assert all(len(trozo) <= LIMITE_TELEGRAM for trozo in trozos)
-    assert trozos[0].startswith(MARCA_LLM)
+    assert lo_escribio_el_llm(trozos[0])
     assert escenario.origenes(escenario.log_repeticion) == [ORIGEN_LLM]
 
 

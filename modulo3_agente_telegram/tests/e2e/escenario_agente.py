@@ -56,6 +56,7 @@ EVENTO_SILENCIADO = "silenciado"
 CAMPO_ORIGEN = "origen_texto"
 ORIGEN_LLM = "llm"
 ORIGEN_ALUCINACION = "plantilla_alucinacion"
+ORIGEN_FALLO_LLM = "plantilla_fallo_llm"
 PATRON_CON_SALIDA = re.compile(r"(\d+) de \d+ revisiones con salida")
 SQL_TABLAS = "SELECT name FROM sqlite_master WHERE type = 'table'"
 SQL_FILAS = 'SELECT * FROM "{tabla}"'

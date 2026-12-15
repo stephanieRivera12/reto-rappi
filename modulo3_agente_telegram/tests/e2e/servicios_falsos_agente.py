@@ -12,6 +12,7 @@ from itertools import count
 from zoneinfo import ZoneInfo
 
 from adaptadores.servidor_http import Peticion, RespuestaProgramada, ServidorHttp, respuesta_json
+from agente_telegram.dominio.plantilla import TITULO_ACCION
 
 MARCA_LLM = "🤖"
 SEPARADOR_CAMPOS = " · "
@@ -149,6 +150,11 @@ def que_rechace_mostrando(servidor: ServidorHttp, secreto: str) -> None:
     """Telegram que rechaza cada mensaje y repite `secreto` en la descripción del error."""
     error = {"ok": False, "error_code": ESTADO_RECHAZO, "description": f"Bad Request: chat not found ({secreto})"}
     servidor.responder_con(lambda _peticion: respuesta_json(error, estado=ESTADO_RECHAZO))
+
+
+def lo_escribio_el_llm(texto: str) -> bool:
+    """El resumen empieza con el texto del LLM; en una alerta, el LLM escribe la sección de acción."""
+    return texto.startswith(MARCA_LLM) or f"{TITULO_ACCION}\n{MARCA_LLM}" in texto
 
 
 def textos_enviados(servidor: ServidorHttp) -> list[str]:

@@ -41,6 +41,7 @@ TOKENS_ENTRADA = "input_tokens"
 TOKENS_SALIDA = "output_tokens"
 SIN_TOKENS = 0
 RAZON_DE_FIN = "finish_reason"
+FIN_POR_TOKENS = "MAX_TOKENS"
 RETROALIMENTACION_PROMPT = "prompt_feedback"
 RAZON_DE_BLOQUEO = "block_reason"
 SIN_CANDIDATOS = "sin candidatos"
@@ -141,6 +142,9 @@ class RedactorLangChain:
         texto = mensaje.text.strip()
         if not texto:
             raise RedaccionFallida(f"respuesta sin texto: {_razon_de_fin(mensaje)}")
+        if mensaje.response_metadata.get(RAZON_DE_FIN) == FIN_POR_TOKENS:
+            # Un texto a medias no se publica aunque sus cifras sean correctas.
+            raise RedaccionFallida(f"respuesta cortada: {FIN_POR_TOKENS}")
         uso = mensaje.usage_metadata or {}
         return Redaccion(
             texto=TextoMensaje(texto),

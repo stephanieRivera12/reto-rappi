@@ -22,6 +22,7 @@ from insumos_agente import ENTORNO_AGENTE, RUTA_EXCEL_REAL
 from motor_alertas.adaptadores.excel_zonas import ExcelZonas
 from servicios_falsos_agente import (
     MARCA_LLM,
+    lo_escribio_el_llm,
     alucina,
     alucina_y_corrige,
     datos_de,
@@ -68,7 +69,7 @@ def test_repetir_tarde_lluviosa_publica_en_telegram(escenario, gemini, telegram)
     redactados = {texto_valido(datos_de(p)) for p in gemini.peticiones}
     enviados = textos_enviados(telegram)
     assert len(enviados) == MENSAJES_DE_LA_DEMO
-    assert set(enviados) <= redactados
+    assert all(any(r in e for r in redactados) for e in enviados)  # la acción o el resumen del LLM
     assert set(escenario.origenes(escenario.log_repeticion)) == {ORIGEN_LLM}
 
 
@@ -101,7 +102,7 @@ def test_e2e_alucina_y_corrige(escenario, gemini, telegram):
     assert proceso.returncode == SALIDA_OK, proceso.stderr
     assert _intentos_de_alucinacion(escenario) == [1] * MENSAJES_DE_LA_DEMO
     assert set(escenario.origenes(escenario.log_repeticion)) == {ORIGEN_CORREGIDO}
-    assert all(texto.startswith(MARCA_LLM) for texto in textos_enviados(telegram))
+    assert all(lo_escribio_el_llm(texto) for texto in textos_enviados(telegram))
 
 
 def test_e2e_alucina_dos_veces_usa_plantilla(escenario, gemini, telegram):
@@ -114,7 +115,7 @@ def test_e2e_alucina_dos_veces_usa_plantilla(escenario, gemini, telegram):
     assert set(escenario.origenes(escenario.log_repeticion)) == {ORIGEN_ALUCINACION}
     enviados = textos_enviados(telegram)
     assert len(enviados) == MENSAJES_DE_LA_DEMO
-    assert not any(texto.startswith(MARCA_LLM) for texto in enviados)
+    assert not any(lo_escribio_el_llm(texto) for texto in enviados)
 
 
 def test_e2e_gemini_503_publica_plantilla(escenario, gemini, telegram):
@@ -167,7 +168,7 @@ def test_revisar_en_repeticion_publica(escenario, telegram):
     assert proceso.returncode == SALIDA_OK, proceso.stderr
     enviados = textos_enviados(telegram)
     assert len(enviados) == 1
-    assert enviados[0].startswith(MARCA_LLM)
+    assert lo_escribio_el_llm(enviados[0])
 
 
 def test_servir_envia_resumen_una_vez(escenario, telegram):

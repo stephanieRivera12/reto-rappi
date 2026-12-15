@@ -27,6 +27,8 @@ pytestmark = pytest.mark.e2e
 SECRETO_DEL_TOKEN = TOKEN_PRUEBA.split(":", 1)[1]
 SECRETOS = (TOKEN_PRUEBA, SECRETO_DEL_TOKEN, CLAVE_PRUEBA)
 MARCAS_DE_FORMATO = "<b>Aviso</b> *urgente*"
+MARCAS_ESCAPADAS = "&lt;b&gt;Aviso&lt;/b&gt; *urgente*"
+FORMATO_HTML = "HTML"
 CLAVE_PARSE_MODE = "parse_mode"
 ZONA_ORIGINAL = "Santiago"
 ZONA_CON_COMILLAS = 'Santiago "Sur"'
@@ -64,15 +66,16 @@ def test_secretos_no_salen_tras_una_corrida_con_fallos(escenario, gemini, telegr
     assert [s for s in SECRETOS if s in rastro] == []
 
 
-def test_texto_del_llm_con_marcas_llega_literal_sin_parse_mode(escenario, gemini, telegram):
+def test_html_del_llm_llega_escapado(escenario, gemini, telegram):
     que_se_comporte(gemini, con_formato)
 
     proceso = escenario.correr("revisar", **EN_REPETICION)
 
     assert proceso.returncode == SALIDA_OK, proceso.stderr
     cuerpos = [p.json() for p in telegram.peticiones]
-    assert cuerpos and all(CLAVE_PARSE_MODE not in cuerpo for cuerpo in cuerpos)
-    assert cuerpos[0]["text"].startswith(MARCAS_DE_FORMATO)
+    assert cuerpos and all(cuerpo[CLAVE_PARSE_MODE] == FORMATO_HTML for cuerpo in cuerpos)
+    assert MARCAS_DE_FORMATO not in cuerpos[0]["text"]
+    assert MARCAS_ESCAPADAS in cuerpos[0]["text"]
 
 
 @pytest.mark.parametrize(("cambios", "variable"), URLS_INVALIDAS)

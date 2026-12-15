@@ -315,3 +315,20 @@ def test_ajustes_llm_no_muestran_la_clave():
     )
 
     assert CLAVE not in repr(ajustes) + repr(modelo_gemini(ajustes))
+
+
+def test_redactor_respuesta_cortada_por_tokens_lanza():
+    cortada = {
+        "candidates": [
+            {"content": {"role": "model", "parts": [{"text": "1. Ajusta las zonas"}]}, "finishReason": "MAX_TOKENS"}
+        ],
+        "usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 1024, "totalTokenCount": 1033},
+    }
+    with servidor_http_local() as servidor:
+        servidor.programar(respuesta_json(cortada))
+        redactor, _ = _redactor_gemini(servidor)
+
+        with pytest.raises(RedaccionFallida, match="MAX_TOKENS"):
+            redactor.redactar(_solicitud())
+
+    assert servidor.llamadas == 1

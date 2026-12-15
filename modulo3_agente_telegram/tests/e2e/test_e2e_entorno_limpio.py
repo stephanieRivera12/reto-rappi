@@ -15,7 +15,7 @@ import pytest
 
 from escenario_agente import DESDE_DEMO, HASTA_DEMO, MENSAJES_DE_LA_DEMO, SALIDA_INVALIDA, SALIDA_OK
 from insumos_agente import CHAT_PRUEBA, CLAVE_PRUEBA, RAIZ_REPOSITORIO, TOKEN_PRUEBA
-from servicios_falsos_agente import MARCA_LLM, textos_enviados
+from servicios_falsos_agente import lo_escribio_el_llm, textos_enviados
 
 pytestmark = pytest.mark.e2e
 
@@ -102,4 +102,4 @@ def test_siguiendo_el_readme_prueba_y_repite_la_demo(clon, gemini, telegram):
     assert demo.returncode == SALIDA_OK, demo.stderr
     demo_enviados = textos_enviados(telegram)[1:]
     assert len(demo_enviados) == MENSAJES_DE_LA_DEMO
-    assert all(texto.startswith(MARCA_LLM) for texto in demo_enviados)
+    assert all(lo_escribio_el_llm(texto) for texto in demo_enviados)

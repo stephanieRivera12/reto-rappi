@@ -1,6 +1,7 @@
 """Composición: qué adaptadores se arman según `MODO` y cómo arranca el servicio."""
 
 import logging
+import dataclasses
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -289,3 +290,35 @@ def test_la_politica_lleva_los_riesgos_de_la_configuracion(raiz_con_insumos):
     )
     assert _politica(config).riesgos == config.riesgos
     assert not _politica(config).esta_activo(NivelRiesgo.BAJO)
+
+
+def test_construir_servicio_usa_el_notificador_recibido(raiz_con_insumos):
+    recibidos = []
+
+    class NotificadorFalso:
+        def enviar(self, grupo) -> None:
+            recibidos.append(grupo)
+
+    config = _config_repeticion(raiz_con_insumos)
+    servicio = construir_servicio(config, notificador=NotificadorFalso())
+    servicio.arrancar()
+    servicio.ciclo()
+    assert recibidos
+
+
+def test_ciclo_llama_al_terminar_ciclo_despues_de_despachar(raiz_con_insumos):
+    eventos = []
+
+    class NotificadorFalso:
+        def enviar(self, grupo) -> None:
+            eventos.append("notificador")
+
+    config = _config_repeticion(raiz_con_insumos)
+    servicio = construir_servicio(config, notificador=NotificadorFalso())
+    servicio.arrancar()
+    eventos.clear()
+    servicio = dataclasses.replace(servicio, al_terminar_ciclo=lambda: eventos.append("gancho"))
+    servicio.ciclo()
+    assert eventos[-1] == "gancho"
+    assert eventos.count("gancho") == 1
+    assert "notificador" in eventos

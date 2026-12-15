@@ -162,3 +162,15 @@ def test_fallo_de_base_o_disco_sale_con_3_y_una_linea(raiz_cli, monkeypatch, cap
     monkeypatch.setattr(composicion.Servicio, "arrancar", falla)
     assert alertas.main(["revisar"]) == alertas.SALIDA_ERROR_OPERACION
     assert str(fallo) in _una_linea_de_error(capsys)
+
+
+def test_main_acepta_otra_construccion(raiz_cli):
+    escribir_env(raiz_cli, MODO="repeticion", FECHA_REPETICION=FECHA_REPETICION)
+    usadas = []
+
+    def fabrica_espia(config, reloj=None):
+        usadas.append(config)
+        return composicion.construir_servicio(config, reloj)
+
+    assert alertas.main(["revisar"], construir=fabrica_espia) == alertas.SALIDA_OK
+    assert len(usadas) == 1

@@ -1,12 +1,13 @@
 # Reto Rappi · Diagnóstico operacional y alertas de lluvia
 
 Balance entre pedidos y repartidores en 14 zonas de Monterrey, a partir del Excel del caso
-(`rappi_delivery_case_data.xlsx`). El proyecto tiene dos módulos:
+(`rappi_delivery_case_data.xlsx`). El proyecto tiene tres módulos:
 
 | Módulo | Qué hace | Entrada | Salida |
 |---|---|---|---|
 | **1 · Diagnóstico** | Explica por qué y cuándo se saturan las zonas, cuánto pesa la lluvia y si el pago a repartidores (earnings) está bien calibrado | Excel del caso | Reporte HTML, resumen y `parametros_modulo2.json` |
 | **2 · Motor de alertas** | Revisa el pronóstico de lluvia y avisa cuándo subir el earnings de cada zona, y cuándo volver al pago normal | `parametros_modulo2.json` + Open-Meteo | Avisos de texto, base SQLite y log de auditoría |
+| **3 · Agente de Telegram** | Redacta con Gemini Flash los avisos del Módulo 2, verifica cada número y los publica en un grupo de Telegram, con resumen diario | Avisos del Módulo 2 + Gemini + Telegram | Mensajes en Telegram, tabla de alucinaciones y registro |
 
 ## Instalación
 
@@ -154,10 +155,41 @@ mínimo de subida, frecuencia) se ajusta en el `.env`.
   [secuencia](modulo2_motor_alertas/docs/modelo-secuencia.svg) y
   [modelo de datos](modulo2_motor_alertas/docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg).
 
+## Módulo 3: agente de Telegram
+
+Usa el Módulo 2 como librería: los mismos comandos, pero los avisos salen redactados por Gemini
+Flash a un grupo de Telegram. Si Gemini falla o cambia un dato, se envía una plantilla fija.
+
+### Cómo reproducirlo
+
+1. Crea el bot con `@BotFather`, agrégalo al grupo y obtén el `chat_id`; crea una clave de Gemini
+   en AI Studio. Los pasos están en el [README del Módulo 3](modulo3_agente_telegram/README.md).
+2. Configura el `.env` del agente y llena `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `GEMINI_API_KEY`:
+
+   ```bash
+   cp modulo3_agente_telegram/.env.example modulo3_agente_telegram/.env
+   ```
+
+3. Comprueba que Telegram y Gemini responden:
+
+   ```bash
+   uv run python modulo3_agente_telegram/agente.py probar
+   ```
+
+4. Demo: repite la tarde de lluvia del 12 de marzo de 2024 y envía los avisos y el resumen del día:
+
+   ```bash
+   uv run python modulo3_agente_telegram/agente.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
+   ```
+
+Sin Telegram, `CANAL=consola` imprime los mensajes en la terminal. También están `revisar`,
+`servir [--ciclos N]` y `resumen --fecha AAAA-MM-DD`; códigos de salida, costo, decisiones técnicas
+y limitaciones en el [README del Módulo 3](modulo3_agente_telegram/README.md).
+
 ## Pruebas
 
 ```bash
-uv run pytest            # pruebas rápidas de los dos módulos, ~30 s
+uv run pytest            # pruebas rápidas de los tres módulos
 uv run pytest -m e2e     # análisis y CLI de punta a punta, ~3 min
 uv run pytest -m red     # contra el Open-Meteo real (requiere internet)
 uv run pip-audit         # vulnerabilidades en las dependencias
@@ -165,7 +197,8 @@ uv run pip-audit         # vulnerabilidades en las dependencias
 
 Las pruebas e2e del Módulo 1 comprueban, entre otras cosas, que lo que dibuja cada gráfica coincide
 con los datos, que el JSON es reproducible byte a byte y que el reporte no carga nada de internet.
-Las del Módulo 2 ejecutan la CLI real, incluidos casos frontera y de seguridad.
+Las del Módulo 2 ejecutan la CLI real, incluidos casos frontera y de seguridad. Las del Módulo 3
+simulan Gemini y Telegram con un servidor HTTP local.
 
 ## Estructura
 
@@ -180,17 +213,28 @@ Las del Módulo 2 ejecutan la CLI real, incluidos casos frontera y de seguridad.
 │   ├── resumen_plantilla.md           # maqueta del resumen
 │   ├── contrato_modulo2/              # construcción y validación del JSON para el Módulo 2
 │   └── tests/                         # pruebas del contrato y de las afirmaciones
-└── modulo2_motor_alertas/
-    ├── alertas.py                     # CLI: servir, revisar, repetir
-    ├── .env.example                   # plantilla de configuración
-    ├── motor_alertas/
-    │   ├── dominio/                   # reglas del motor
-    │   ├── aplicacion/                # casos de uso
-    │   ├── adaptadores/               # SQLite, Open-Meteo, Excel, JSON, relojes, log
-    │   ├── puertos.py                 # interfaces entre aplicación y adaptadores
-    │   └── composicion.py             # ensambla todo según el .env
-    ├── docs/                          # reglas y diagramas
-    ├── spike/apis/                    # comparación de APIs de clima
+├── modulo2_motor_alertas/
+│   ├── alertas.py                     # CLI: servir, revisar, repetir
+│   ├── .env.example                   # plantilla de configuración
+│   ├── motor_alertas/
+│   │   ├── dominio/                   # reglas del motor
+│   │   ├── aplicacion/                # casos de uso
+│   │   ├── adaptadores/               # SQLite, Open-Meteo, Excel, JSON, relojes, log
+│   │   ├── puertos.py                 # interfaces entre aplicación y adaptadores
+│   │   └── composicion.py             # ensambla todo según el .env
+│   ├── docs/                          # reglas y diagramas
+│   ├── spike/apis/                    # comparación de APIs de clima
+│   └── tests/
+└── modulo3_agente_telegram/
+    ├── agente.py                      # CLI: servir, revisar, repetir, resumen, probar
+    ├── .env.example                   # plantilla de configuración (secretos vacíos)
+    ├── prompts/                       # reglas y prompts de alerta y resumen
+    ├── agente_telegram/
+    │   ├── dominio/                   # plantilla, verificación, memoria, impacto
+    │   ├── aplicacion/                # notificador del agente, resumen diario, precálculo
+    │   ├── adaptadores/               # Gemini (LangChain), Telegram, consola, SQLite, Excel
+    │   ├── puertos.py
+    │   └── composicion.py
     └── tests/
 ```
 

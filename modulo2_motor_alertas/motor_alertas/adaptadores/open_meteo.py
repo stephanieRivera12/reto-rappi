@@ -105,7 +105,7 @@ def _invalida(motivo: str) -> PronosticoNoDisponible:
     return PronosticoNoDisponible(f"respuesta de Open-Meteo inválida: {motivo}")
 
 
-def _leer_json(cuerpo: bytes, cantidad_zonas: int) -> list[dict]:
+def leer_json(cuerpo: bytes, cantidad_zonas: int) -> list[dict]:
     try:
         datos = json.loads(cuerpo.decode(CODIFICACION))
     except ValueError as error:
@@ -124,7 +124,7 @@ def _mm_valido(mm: object) -> MmPorHora | None:
     return MmPorHora(mm)
 
 
-def _horario_valido(elemento: dict, zona: ZoneInfo) -> dict[datetime, MmPorHora | None]:
+def horario_valido(elemento: dict, zona: ZoneInfo) -> dict[datetime, MmPorHora | None]:
     """Valida desfase y unidad del elemento y devuelve hora -> mm (None si vino nulo)."""
     try:
         desfase = elemento[CAMPO_DESFASE]
@@ -181,10 +181,10 @@ class OpenMeteo:
         self, zonas: tuple[ZonaReferencia, ...], horas: tuple[datetime, ...]
     ) -> Pronostico:
         cuerpo = _descargar(self._ajustes, self._url(zonas, horas))
-        elementos = _leer_json(cuerpo, len(zonas))
+        elementos = leer_json(cuerpo, len(zonas))
         lluvias: dict[NombreZona, Mapping[datetime, MmPorHora]] = {}
         for zona, elemento in zip(zonas, elementos, strict=True):
-            horario = _horario_valido(elemento, self._ajustes.zona_horaria)
+            horario = horario_valido(elemento, self._ajustes.zona_horaria)
             lluvias[zona.nombre] = _con_horas_completas(horario, horas)
             _avisar_si_cae_fuera(zona, elemento)
         return Pronostico(origen=OrigenPronostico.VIVO, lluvias=lluvias)

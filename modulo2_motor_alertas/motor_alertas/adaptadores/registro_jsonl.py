@@ -1,7 +1,8 @@
 """`Registro` de auditoría: una línea JSON por revisión o envío, añadida al final del archivo."""
 
 import json
-from datetime import datetime
+from collections.abc import Mapping
+from datetime import date
 from enum import Enum
 from pathlib import Path
 
@@ -13,8 +14,8 @@ MODO_AÑADIR = "a"
 
 
 def _serializable(valor: object) -> str:
-    """Formato JSON de los valores no nativos: fechas ISO-8601 y enumerados por su valor."""
-    if isinstance(valor, datetime):
+    """Formato JSON de los valores no nativos: fechas y horas ISO-8601 y enumerados por su valor."""
+    if isinstance(valor, date):
         return valor.isoformat()
     if isinstance(valor, Enum):
         return valor.value
@@ -38,6 +39,17 @@ def _campos(entrada: EntradaRegistro) -> dict[str, object]:
     }
 
 
+def añadir_linea_json(ruta: Path, campos: Mapping[str, object]) -> None:
+    """Añade una línea JSON al final del archivo (lo crea, con su carpeta, si falta).
+
+    Es el único escritor del archivo de auditoría: lo comparten el Módulo 2 y el agente.
+    """
+    linea = json.dumps(campos, default=_serializable, ensure_ascii=False)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with ruta.open(MODO_AÑADIR, encoding=CODIFICACION_LOG) as archivo:
+        archivo.write(linea + SALTO_DE_LINEA)
+
+
 class RegistroJsonl:
     """Implementa `Registro` sobre un archivo JSON Lines."""
 
@@ -45,7 +57,4 @@ class RegistroJsonl:
         self._ruta = ruta
 
     def registrar(self, entrada: EntradaRegistro) -> None:
-        linea = json.dumps(_campos(entrada), default=_serializable, ensure_ascii=False)
-        self._ruta.parent.mkdir(parents=True, exist_ok=True)
-        with self._ruta.open(MODO_AÑADIR, encoding=CODIFICACION_LOG) as archivo:
-            archivo.write(linea + SALTO_DE_LINEA)
+        añadir_linea_json(self._ruta, _campos(entrada))

@@ -9,7 +9,7 @@ import dataclasses
 import sqlite3
 import sys
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime, timedelta
 
 from motor_alertas.adaptadores.configuracion import (
@@ -24,13 +24,14 @@ from motor_alertas.adaptadores.configuracion import (
 from motor_alertas.composicion import (
     RAIZ_REPOSITORIO,
     RelojConmutable,
+    Servicio,
     configurar_logging,
     construir_servicio,
     exigir_modo_vivo,
     reiniciar_bd_repeticion,
 )
-from motor_alertas.dominio.tipos import Modo, ResultadoRevision, TipoAviso
-from motor_alertas.puertos import ReferenciaInvalida
+from motor_alertas.dominio.tipos import Modo, ResultadoRevision, ResumenPreparacion, TipoAviso
+from motor_alertas.puertos import ReferenciaInvalida, Reloj
 
 SALIDA_OK = 0
 SALIDA_SIN_DATO = 1
@@ -41,6 +42,7 @@ COMANDO_SERVIR = "servir"
 COMANDO_REVISAR = "revisar"
 COMANDO_REPETIR = "repetir"
 UNA_HORA = timedelta(hours=1)
+ConstruirServicio = Callable[[Configuracion, Reloj | None], Servicio]
 PLANTILLA_RESUMEN = (
     "Resumen: {bloques} bloques = {aperturas} aperturas + {escalamientos} escalamientos "
     "+ {subidas} subidas + {cierres} cierres; {con_salida} de {total} revisiones con salida"
@@ -58,7 +60,7 @@ AYUDA_FECHA = "AAAA-MM-DDTHH"
 AYUDA_CICLOS = "número de ciclos; sin él, no se detiene"
 
 
-def _hora_del_argumento(texto: str) -> datetime:
+def hora_del_argumento(texto: str) -> datetime:
     try:
         hora = datetime.strptime(texto, FORMATO_FECHA_REPETICION)
     except ValueError:
@@ -78,8 +80,8 @@ def _armar_parser() -> argparse.ArgumentParser:
     servir.add_argument("--ciclos", type=int, default=None, help=AYUDA_CICLOS)
     comandos.add_parser(COMANDO_REVISAR, help="hace una revisión y termina")
     repetir = comandos.add_parser(COMANDO_REPETIR, help="repite horas de marzo de 2024")
-    repetir.add_argument("--desde", type=_hora_del_argumento, required=True, help=AYUDA_FECHA)
-    repetir.add_argument("--hasta", type=_hora_del_argumento, required=True, help=AYUDA_FECHA)
+    repetir.add_argument("--desde", type=hora_del_argumento, required=True, help=AYUDA_FECHA)
+    repetir.add_argument("--hasta", type=hora_del_argumento, required=True, help=AYUDA_FECHA)
     return parser
 
 
@@ -104,7 +106,7 @@ def resumir_repeticion(resultados: Sequence[ResultadoRevision]) -> str:
     )
 
 
-def _informar_preparacion(resumen) -> None:
+def informar_preparacion(resumen: ResumenPreparacion) -> None:
     print(
         PLANTILLA_PREPARADO.format(
             zonas=resumen.zonas,
@@ -117,10 +119,10 @@ def _informar_preparacion(resumen) -> None:
         print(PLANTILLA_REPARADAS.format(zonas=nombres))
 
 
-def _servir(config: Configuracion, ciclos: int | None) -> int:
+def servir(config: Configuracion, ciclos: int | None, construir: ConstruirServicio) -> int:
     exigir_modo_vivo(config)
-    servicio = construir_servicio(config)
-    _informar_preparacion(servicio.arrancar())
+    servicio = construir(config, None)
+    informar_preparacion(servicio.arrancar())
     try:
         servicio.servir(ciclos)
     except KeyboardInterrupt:
@@ -128,9 +130,9 @@ def _servir(config: Configuracion, ciclos: int | None) -> int:
     return SALIDA_OK
 
 
-def _revisar(config: Configuracion) -> int:
-    servicio = construir_servicio(config)
-    _informar_preparacion(servicio.arrancar())
+def revisar(config: Configuracion, construir: ConstruirServicio) -> int:
+    servicio = construir(config, None)
+    informar_preparacion(servicio.arrancar())
     resultado = servicio.ciclo()
     if resultado.sin_dato:
         print(PLANTILLA_SIN_DATO.format(hora=resultado.hora_objetivo), file=sys.stderr)
@@ -140,15 +142,17 @@ def _revisar(config: Configuracion) -> int:
     return SALIDA_OK
 
 
-def _repetir(config: Configuracion, desde: datetime, hasta: datetime) -> int:
+def repetir(
+    config: Configuracion, desde: datetime, hasta: datetime, construir: ConstruirServicio
+) -> int:
     """Siempre usa la fuente y la base de repetición, sea cual sea `MODO`."""
     en_repeticion = dataclasses.replace(config, modo=Modo.REPETICION)
     reiniciar_bd_repeticion(en_repeticion)
     zona = config.zona_horaria
     horas = [hora.replace(tzinfo=zona) for hora in horas_del_rango(desde, hasta)]
     reloj = RelojConmutable(horas[0])
-    servicio = construir_servicio(en_repeticion, reloj)
-    _informar_preparacion(servicio.arrancar())
+    servicio = construir(en_repeticion, reloj)
+    informar_preparacion(servicio.arrancar())
     resultados = []
     for hora in horas:
         reloj.fijar(hora)
@@ -157,37 +161,37 @@ def _repetir(config: Configuracion, desde: datetime, hasta: datetime) -> int:
     return SALIDA_OK
 
 
-def _verificar_rango(argumentos: argparse.Namespace) -> None:
+def verificar_rango(argumentos: argparse.Namespace) -> None:
     if argumentos.comando == COMANDO_REPETIR and argumentos.desde > argumentos.hasta:
         raise ConfiguracionInvalida(MENSAJE_RANGO_INVERTIDO)
 
 
-def _ejecutar(argumentos: argparse.Namespace, config: Configuracion) -> int:
+def _ejecutar(argumentos: argparse.Namespace, config: Configuracion, construir: ConstruirServicio) -> int:
     configurar_logging(config)
     if argumentos.comando == COMANDO_SERVIR:
-        return _servir(config, argumentos.ciclos)
+        return servir(config, argumentos.ciclos, construir)
     if argumentos.comando == COMANDO_REVISAR:
-        return _revisar(config)
-    return _repetir(config, argumentos.desde, argumentos.hasta)
+        return revisar(config, construir)
+    return repetir(config, argumentos.desde, argumentos.hasta, construir)
 
 
-def _en_una_linea(error: Exception) -> str:
+def en_una_linea(error: Exception) -> str:
     return PLANTILLA_ERROR.format(motivo=" ".join(str(error).split()))
 
 
-def main(argumentos: Sequence[str] | None = None) -> int:
+def main(argumentos: Sequence[str] | None = None, construir: ConstruirServicio = construir_servicio) -> int:
     parser = _armar_parser()
     leidos = parser.parse_args(argumentos)
     try:
-        _verificar_rango(leidos)
+        verificar_rango(leidos)
         entorno = leer_entorno(RAIZ_REPOSITORIO / RUTA_ENV)
         config = cargar_configuracion(entorno, RAIZ_REPOSITORIO)
-        return _ejecutar(leidos, config)
+        return _ejecutar(leidos, config, construir)
     except (ConfiguracionInvalida, ReferenciaInvalida) as error:
-        print(_en_una_linea(error), file=sys.stderr)
+        print(en_una_linea(error), file=sys.stderr)
         return SALIDA_INVALIDA
     except (sqlite3.Error, OSError) as error:
-        print(_en_una_linea(error), file=sys.stderr)
+        print(en_una_linea(error), file=sys.stderr)
         return SALIDA_ERROR_OPERACION
 
 

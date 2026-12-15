@@ -37,7 +37,22 @@ TABLAS_ESPERADAS = {
     "mensajes",
     "reservas_envio",
 }
-VERSION_ACTUAL = 3
+VERSION_ACTUAL = 4
+VERSION_AGENTE = 4
+VERSION_ANTERIOR_AGENTE = 3
+TABLAS_AGENTE = {
+    "alucinaciones": (
+        "id", "revision_en", "zonas_json", "modelo", "intento", "texto_llm",
+        "faltantes_json", "inventadas_json", "creada_en",
+    ),
+    "envios_canal": (
+        "id", "tipo", "zona", "nivel", "pago_a_mxn", "fecha_resumen",
+        "origen_texto", "id_mensaje_canal", "publicado_en",
+    ),
+    "eventos_similares": (
+        "zona", "es_pico", "banda", "horas_parecidas", "horas_saturadas", "ratio_mediano",
+    ),
+}
 VERSION_PREVIA = 2
 CARPETA_MIGRACIONES = Path(__file__).parents[2] / "motor_alertas" / "adaptadores" / "sqlite" / "migraciones"
 NIVELES_VALIDOS = ("BAJO", "MEDIO", "ALTO", "CRITICO")
@@ -150,8 +165,8 @@ def _zona_minima(conexion: sqlite3.Connection) -> None:
     )
 
 
-def test_migrar_llega_a_la_version_3(tmp_path):
-    assert SqliteEsquema(tmp_path / "alertas.db").migrar() == 3
+def test_migrar_llega_a_la_version_4(tmp_path):
+    assert SqliteEsquema(tmp_path / "alertas.db").migrar() == VERSION_AGENTE
 
 
 def test_alertas_acepta_los_cuatro_niveles_y_rechaza_otro(tmp_path):
@@ -424,3 +439,33 @@ def test_actualizar_o_cerrar_sin_alerta_abierta_es_conflicto_no_typeerror(
     with pytest.raises(AlertasCambiaron):
         _guardar(SqliteAlertas(con_referencia), REVISION_1, _decision(zona, accion, tipo))
     assert _filas(con_referencia, "mensajes") == 0
+
+
+def test_migracion_004_crea_tablas_del_agente(tmp_path):
+    ruta = tmp_path / "alertas.db"
+    assert SqliteEsquema(ruta).migrar() == VERSION_AGENTE
+    conexion = abrir(ruta)
+    columnas = {
+        tabla: tuple(fila[1] for fila in conexion.execute(f"PRAGMA table_info({tabla})"))
+        for tabla in TABLAS_AGENTE
+    }
+    conexion.close()
+    assert columnas == TABLAS_AGENTE
+
+
+def test_migracion_004_desde_la_version_3_conserva_los_datos(tmp_path):
+    ruta = tmp_path / "alertas.db"
+    conexion = abrir(ruta)
+    for archivo in sorted(CARPETA_MIGRACIONES.glob("00[123]_*.sql")):
+        conexion.executescript(archivo.read_text(encoding="utf-8"))
+    conexion.execute(f"PRAGMA user_version = {VERSION_ANTERIOR_AGENTE}")
+    _zona_minima(conexion)
+    conexion.execute(INSERTAR_ALERTA, ("ALTO", "abierta"))
+    antes = tuple(conexion.execute("SELECT * FROM alertas").fetchone())
+    conexion.close()
+
+    assert SqliteEsquema(ruta).migrar() == VERSION_AGENTE
+
+    conexion = abrir(ruta)
+    assert tuple(conexion.execute("SELECT * FROM alertas").fetchone()) == antes
+    conexion.close()

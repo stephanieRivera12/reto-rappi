@@ -2,7 +2,8 @@
 
 import logging
 import sys
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import count
 from pathlib import Path
@@ -30,7 +31,7 @@ from motor_alertas.dominio.tipos import (
     ResultadoRevision,
     ResumenPreparacion,
 )
-from motor_alertas.puertos import FuentePronostico, Pausa, Reloj
+from motor_alertas.puertos import FuentePronostico, Notificador, Pausa, Reloj
 
 bitacora = logging.getLogger(__name__)
 
@@ -64,6 +65,7 @@ class Servicio:
     pausa: Pausa
     reloj: Reloj
     frecuencia_min: float
+    al_terminar_ciclo: Callable[[], None] = field(default=lambda: None)
 
     def arrancar(self) -> ResumenPreparacion:
         """Paso 0: deja la base al día y emite lo que quedó pendiente."""
@@ -74,6 +76,7 @@ class Servicio:
     def ciclo(self) -> ResultadoRevision:
         resultado = self.revisar.ejecutar()
         self.despachar.ejecutar()
+        self.al_terminar_ciclo()
         return resultado
 
     def servir(self, ciclos: int | None) -> None:
@@ -151,7 +154,7 @@ def construir_fuente(config: Configuracion) -> FuentePronostico:
     return ConRespaldo(OpenMeteo(ajustes))
 
 
-def _reloj_por_defecto(config: Configuracion) -> Reloj:
+def reloj_por_defecto(config: Configuracion) -> Reloj:
     if config.modo is Modo.REPETICION:
         return RelojRepeticion(config.fecha_repeticion)
     return RelojSistema(config.zona_horaria)
@@ -167,9 +170,12 @@ def _politica(config: Configuracion) -> Politica:
     )
 
 
-def construir_servicio(config: Configuracion, reloj: Reloj | None = None) -> Servicio:
-    """Arma el servicio; `reloj` solo se pasa para sustituir el que toca según `MODO`."""
-    reloj = reloj or _reloj_por_defecto(config)
+def construir_servicio(
+    config: Configuracion, reloj: Reloj | None = None, notificador: Notificador | None = None
+) -> Servicio:
+    """Arma el servicio; `reloj` y `notificador` solo se pasan para sustituir los de siempre."""
+    reloj = reloj or reloj_por_defecto(config)
+    notificador = notificador or NotificadorLog(logging.getLogger(NOMBRE_NOTIFICADOR))
     ruta_bd = config.ruta_bd_activa
     registro = RegistroJsonl(config.ruta_log_activa)
     referencia = SqliteReferencia(ruta_bd)
@@ -195,7 +201,7 @@ def construir_servicio(config: Configuracion, reloj: Reloj | None = None) -> Ser
     despachar = DespacharAvisos(
         DependenciasDespacho(
             bandeja=SqliteBandejaSalida(ruta_bd),
-            notificador=NotificadorLog(logging.getLogger(NOMBRE_NOTIFICADOR)),
+            notificador=notificador,
             reloj=reloj,
             registro=registro,
         )

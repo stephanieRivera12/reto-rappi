@@ -9,7 +9,6 @@ from escenario_agente import (
     EVENTO_SILENCIADO,
     HASTA_DEMO,
     HASTA_REAPERTURA,
-    ORIGEN_ALUCINACION,
     ORIGEN_FALLO_LLM,
     ORIGEN_LLM,
     SALIDA_INVALIDA,

@@ -132,7 +132,7 @@ En `docs/`:
 - **Polígonos cortados.** Excel limita cada celda a 32,767 caracteres y dos polígonos de
   `ZONE_POLYGONS` (Santiago y Carretera Nacional) llegan truncados. El adaptador los cierra; el de
   Santiago, además, necesita `make_valid` porque la cuerda de cierre se cruza consigo misma, y se
-  conserva solo su polígono más grande. Los dos se avisan como "reparados" en el paso 0. El punto de
+  conserva solo su polígono más grande. Pasa en cada arranque y no se avisa en la consola. El punto de
   consulta de la lluvia es el centro de `ZONE_INFO` si cae dentro del polígono; si no, un
   `representative_point` del polígono. No es el polígono completo.
 - **Lluvia sintética.** `RAW_DATA` es un conjunto simulado del caso y en el modo repetición el

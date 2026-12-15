@@ -262,7 +262,7 @@ def test_sin_conexion_falla(zonas_reales):
         OpenMeteo(ajustes).pronosticar(zonas_reales, (HORA_OBJETIVO,))
 
 
-def test_celda_fuera_de_la_zona_avisa(servidor_clima, zonas_reales, caplog):
+def test_celda_fuera_de_la_zona_se_usa_sin_avisar(servidor_clima, zonas_reales, caplog):
     vecina = next(z for z in zonas_reales if z.nombre == NombreZona(ZONA_VECINA))
     coordenadas = {NombreZona(ZONA_FUERA): (vecina.lat, vecina.lon)}
     servidor_clima.programar(respuesta_json(_cuerpo(zonas_reales, coordenadas=coordenadas)))
@@ -272,9 +272,7 @@ def test_celda_fuera_de_la_zona_avisa(servidor_clima, zonas_reales, caplog):
             zonas_reales, (HORA_OBJETIVO,)
         )
 
-    avisos = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(avisos) == 1
-    assert ZONA_FUERA in avisos[0].getMessage()
+    assert not caplog.records
     assert NombreZona(ZONA_FUERA) in pronostico.lluvias  # no se reasigna ni se descarta
 
 

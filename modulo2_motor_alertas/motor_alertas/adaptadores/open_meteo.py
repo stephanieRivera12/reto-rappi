@@ -6,7 +6,6 @@ respuesta que no cumpla el contrato, o con una hora pedida ausente o nula, es
 """
 
 import json
-import logging
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -17,7 +16,6 @@ from urllib.parse import quote, urlencode
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
-from shapely import wkt
 from shapely.geometry import Point
 
 from motor_alertas.dominio.tipos import MmPorHora, NombreZona, OrigenPronostico, Pronostico, ZonaReferencia
@@ -45,8 +43,6 @@ CAMPO_DESFASE = "utc_offset_seconds"
 CAMPO_UNIDADES = "hourly_units"
 CAMPO_HORARIO = "hourly"
 CAMPO_TIEMPO = "time"
-
-registro = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,19 +137,17 @@ def horario_valido(elemento: dict, zona: ZoneInfo) -> dict[datetime, MmPorHora |
         raise _invalida(f"estructura inesperada ({error!r})") from error
 
 
-def _avisar_si_cae_fuera(zona: ZonaReferencia, elemento: dict) -> None:
-    """Advierte (sin reasignar) si la celda que devolvió el API no está en el polígono de la zona."""
+def _validar_coordenada(elemento: dict) -> None:
+    """Exige una coordenada legible, aunque no caiga dentro del polígono de la zona.
+
+    Open-Meteo responde con el punto más cercano de su cuadrícula, no con el que se le pidió. En
+    zonas pequeñas como Independencia ese punto queda fuera del polígono; es lo esperado y su
+    lluvia se usa igual, por eso no se avisa.
+    """
     try:
-        celda = Point(elemento[CAMPO_LONGITUD], elemento[CAMPO_LATITUD])
+        Point(elemento[CAMPO_LONGITUD], elemento[CAMPO_LATITUD])
     except (KeyError, TypeError, ValueError) as error:
         raise _invalida(f"coordenada ausente o ilegible ({error!r})") from error
-    if not wkt.loads(zona.poligono_wkt).contains(celda):
-        registro.warning(
-            "la celda de Open-Meteo para la zona %s cae fuera de su polígono: (%s, %s)",
-            zona.nombre,
-            celda.y,
-            celda.x,
-        )
 
 
 def _con_horas_completas(
@@ -186,5 +180,5 @@ class OpenMeteo:
         for zona, elemento in zip(zonas, elementos, strict=True):
             horario = horario_valido(elemento, self._ajustes.zona_horaria)
             lluvias[zona.nombre] = _con_horas_completas(horario, horas)
-            _avisar_si_cae_fuera(zona, elemento)
+            _validar_coordenada(elemento)
         return Pronostico(origen=OrigenPronostico.VIVO, lluvias=lluvias)

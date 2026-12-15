@@ -49,8 +49,6 @@ PLANTILLA_RESUMEN = (
 )
 PLANTILLA_ERROR = "Error: {motivo}"
 PLANTILLA_PREPARADO = "Base lista: {zonas} zonas (esquema {version_esquema}, BD v{version_bd})"
-PLANTILLA_REPARADAS = "Polígonos reparados: {zonas}"
-SEPARADOR_NOMBRES = ", "
 PLANTILLA_SIN_DATO = "Sin pronóstico para las {hora:%H}h: la revisión queda sin dato"
 PLANTILLA_SIN_AVISOS = "Sin avisos para las {hora:%H}h"
 MENSAJE_INTERRUPCION = "Servicio detenido"
@@ -114,9 +112,6 @@ def informar_preparacion(resumen: ResumenPreparacion) -> None:
             version_bd=resumen.version_bd,
         )
     )
-    if resumen.poligonos_reparados:
-        nombres = SEPARADOR_NOMBRES.join(resumen.poligonos_reparados)
-        print(PLANTILLA_REPARADAS.format(zonas=nombres))
 
 
 def servir(config: Configuracion, ciclos: int | None, construir: ConstruirServicio) -> int:

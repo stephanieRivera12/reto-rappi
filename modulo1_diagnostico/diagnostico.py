@@ -2505,6 +2505,14 @@ def escribir_reporte():
 
 
 # ==================== cierre
+def ruta_para_consola(ruta):
+    """Ruta relativa a la raíz; en una terminal, con enlace OSC 8 para abrirla con un clic."""
+    texto = ruta.relative_to(RAIZ).as_posix()
+    if not sys.stdout.isatty():
+        return texto   # redirigida a un archivo o a otro programa: sin códigos de escape
+    return f"\033]8;;{ruta.as_uri()}\033\\{texto}\033]8;;\033\\"
+
+
 def cierre():
     """Cierre · parámetros del Módulo 2 y reporte."""
     global ruta_json, ruta_reporte
@@ -2514,7 +2522,7 @@ def cierre():
 
     print("\nArchivos escritos:")
     for ruta in (ruta_json, ruta_reporte, DIR_FIGURAS):
-        print(f"- {ruta.relative_to(RAIZ).as_posix()}")
+        print(f"- {ruta_para_consola(ruta)}")
 
 
 ETAPAS = {"etapa0": etapa0, "p1": p1, "ha": ha, "p2": p2, "p3": p3, "p4": p4, "p5": p5}

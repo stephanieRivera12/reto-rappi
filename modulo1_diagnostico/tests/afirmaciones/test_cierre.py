@@ -1,7 +1,6 @@
-"""Afirmaciones del cierre: resumen de una página, las catorce figuras y el JSON del contrato con el módulo siguiente."""
+"""Afirmaciones del cierre: las catorce figuras y el JSON del contrato con el módulo siguiente."""
 import json
 import math
-import re
 
 import pytest
 
@@ -12,73 +11,11 @@ from contrato_modulo2.validacion import validar
 pytestmark = pytest.mark.e2e
 
 RUTA_JSON = MODULO / "salidas/parametros_modulo2.json"
-RUTA_RESUMEN = MODULO / "resumen_hallazgos.md"
-MARCADORES_Y_ENLACES = re.compile(r"\{[^{}]*\}|!\[[^\]]*\]\([^)]*\)")
-MAX_PALABRAS, MAX_LINEAS = 600, 60
+RUTA_REPORTE = MODULO / "reporte.html"
 
 
 def _json():
     return json.loads(RUTA_JSON.read_text(encoding="utf-8"))
-
-
-# ---------------------------------------------------------------- resumen (nivel 1)
-def test_resumen_se_genera_y_cabe_en_una_pagina(diag):
-    texto = RUTA_RESUMEN.read_text(encoding="utf-8")
-    assert len(texto.split()) <= MAX_PALABRAS and texto.count("\n") <= MAX_LINEAS
-
-
-def test_plantilla_del_resumen_sin_numeros(diag):
-    plantilla = (MODULO / "resumen_plantilla.md").read_text(encoding="utf-8")
-    assert not re.search(r"\d", MARCADORES_Y_ENLACES.sub("", plantilla))
-
-
-def test_marcadores_de_la_plantilla_existen_en_hallazgos(diag):
-    plantilla = (MODULO / "resumen_plantilla.md").read_text(encoding="utf-8")
-    claves = set(diag.value("list(hallazgos)"))
-    marcadores = {m.partition(":")[0].partition("|")[0] for m in re.findall(r"\{([^{}]*)\}", plantilla)}
-    assert marcadores and marcadores <= claves
-
-
-def test_resumen_generado_no_deja_marcadores_ni_errores(diag):
-    texto = RUTA_RESUMEN.read_text(encoding="utf-8")
-    assert not re.search(r"[{}]|\bnan\b|\bNone\b|Traceback", texto)
-
-
-def test_resumen_tiene_un_bloque_por_pregunta_y_limitaciones(diag):
-    negritas = re.findall(r"^\*\*([^*]+?)[.:]?\*\*", RUTA_RESUMEN.read_text(encoding="utf-8"), re.MULTILINE)
-    esperadas = ["Datos", "Saturación", "Diferencias estructurales (H-A)", "Lluvia", "Zonas", "Earnings",
-                 "Pago y repartidores", "Limitaciones", "Valores para el módulo siguiente"]
-    assert negritas == esperadas
-
-
-LECTURAS_CONDICIONALES = ("P2.frase_escalera", "P2.frase_mecanismo", "P2.lectura_desfase",
-                          "P3.por_que.nota_ic", "P5.lectura_fuerte")
-FRASES_FIJAS_PROHIBIDAS = ("en escalera", "Pedidos suben y repartidores bajan", "No hay evidencia de efecto",
-                           "tendencia sin IC", "no se debilita", "menos que en seco", "no es causal")
-
-
-def test_resumen_trae_las_lecturas_condicionales_tal_como_las_calcula_el_script(diag):
-    texto = RUTA_RESUMEN.read_text(encoding="utf-8")
-    for clave in LECTURAS_CONDICIONALES:
-        lectura = diag.value(f"hallazgos[{clave!r}]")
-        assert lectura.strip() and lectura in texto, clave
-
-
-def test_plantilla_no_escribe_fijas_las_frases_que_el_script_calcula(diag):
-    plantilla = (MODULO / "resumen_plantilla.md").read_text(encoding="utf-8")
-    assert [f for f in FRASES_FIJAS_PROHIBIDAS if f in plantilla] == []
-    assert all("{" + clave + "}" in plantilla for clave in LECTURAS_CONDICIONALES if clave != "P2.frase_escalera") \
-        and "{P2.frase_escalera}" in plantilla
-
-
-def test_resumen_documenta_la_regla_de_celdas_pequenas_de_p5(diag):
-    plantilla = (MODULO / "resumen_plantilla.md").read_text(encoding="utf-8")
-    assert "{cfg.min_filas_celda_p5}" in plantilla and "{cfg.min_dias_ic}" in plantilla
-
-
-def test_enlaces_del_resumen_apuntan_a_figuras_que_existen(diag):
-    rutas = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", RUTA_RESUMEN.read_text(encoding="utf-8"))
-    assert rutas and all((MODULO / r).is_file() for r in rutas)
 
 
 def test_se_generan_las_catorce_figuras(diag):
@@ -210,11 +147,11 @@ def _intervalos(nodo):
 
 
 def _salidas_escritas():
-    return RUTA_JSON.read_bytes(), RUTA_RESUMEN.read_bytes()
+    return RUTA_JSON.read_bytes(), RUTA_REPORTE.read_bytes()
 
 
-def test_json_es_reproducible(diag, tmp_path):
-    """Dos ejecuciones completas en procesos nuevos, desde carpetas distintas, escriben el mismo JSON y el mismo resumen
+def test_json_y_reporte_son_reproducibles(diag, tmp_path):
+    """Dos ejecuciones completas en procesos nuevos, desde carpetas distintas, escriben el mismo JSON y el mismo reporte
     byte a byte que la ejecución compartida de las pruebas, con los mismos IC."""
     compartida = _salidas_escritas()
     ejecuciones = []
@@ -234,13 +171,13 @@ def test_ejecucion_completa_imprime_las_rutas_escritas(diag):
     proceso = correr_script()
     assert proceso.returncode == 0, proceso.stderr
     assert proceso.stderr == ""
-    escritas = [MODULO / "salidas/parametros_modulo2.json", RUTA_RESUMEN, MODULO / "reporte.html", MODULO / "figuras"]
+    escritas = [MODULO / "salidas/parametros_modulo2.json", RUTA_REPORTE, MODULO / "figuras"]
     assert proceso.stdout.splitlines()[-len(escritas) - 1:] == (
         ["Archivos escritos:"] + [f"- {ruta.relative_to(MODULO.parent).as_posix()}" for ruta in escritas])
 
 
-def test_ejecucion_parcial_no_escribe_json_ni_resumen(diag):
-    antes = [ruta.stat().st_mtime_ns for ruta in (RUTA_JSON, RUTA_RESUMEN)]
+def test_ejecucion_parcial_no_escribe_json_ni_reporte(diag):
+    antes = [ruta.stat().st_mtime_ns for ruta in (RUTA_JSON, RUTA_REPORTE)]
     proceso = correr_script("--etapas", "etapa0")
     assert proceso.returncode == 0, proceso.stderr
-    assert [ruta.stat().st_mtime_ns for ruta in (RUTA_JSON, RUTA_RESUMEN)] == antes
+    assert [ruta.stat().st_mtime_ns for ruta in (RUTA_JSON, RUTA_REPORTE)] == antes

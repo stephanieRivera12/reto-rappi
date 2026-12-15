@@ -947,35 +947,28 @@ def muestra_seca_ha(excel):
 
 
 # ---------------------------------------------------------------------------
-# Reporte (spec 8.1.2): franja «Línea base» y KPI con sus mini-series diarias. Copia propia del paso de la escala del earnings.
-PASO_ESCALA_EARNINGS_REPORTE = 5.0
+# Reporte: KPI y gráficas.
+MIN_ZONA_HORAS_POR_HORA = 20
 
 
-def linea_base_reporte(excel):
-    """Franja «Línea base»: datos analizados, horas del día y escala del earnings con la posición del rango normal (en % de la escala)."""
-    raw = excel["RAW_DATA"]
-    paso = PASO_ESCALA_EARNINGS_REPORTE
-    escala = (float(np.floor(raw.EARNINGS.min() / paso) * paso), float(np.ceil(raw.EARNINGS.max() / paso) * paso))
-    minimo, mediana, maximo, n = rango_normal(excel)
-    posicion = {nombre: (v - escala[0]) / (escala[1] - escala[0]) * 100
-                for nombre, v in (("minimo", minimo), ("mediana", mediana), ("maximo", maximo))}
-    return {"filas": int(len(raw)), "zonas": int(raw.ZONE.nunique()), "dias": int(raw.DATE.nunique()),
-            "horas_dia": sorted(int(h) for h in raw.HOUR.unique()), "horas_pico": horas_pico(excel),
-            "rango": (minimo, mediana, maximo, n), "escala": escala, "posicion": posicion}
-
-
-def series_reporte(excel):
-    """Series diarias de los KPI: zona-horas saturadas, fracción de ellas en hora pico, MXN ineficientes y mm/h máximos."""
+def graficas_reporte(excel):
+    """Valores de las gráficas SVG: saturación por hora, por zona y según el pago, MXN ineficientes y falta de pago extra por hora."""
     raw = _con_saturacion(excel)
-    fecha = pd.to_datetime(raw.DATE)
-    saturadas = raw.sat.groupby(fecha).sum()
-    en_pico = (raw.sat & raw.pico).groupby(fecha).sum()
-    dias = dias_p4(excel)
-    return {"fechas": [f.date().isoformat() for f in saturadas.index],
-            "saturadas": [int(v) for v in saturadas],
-            "pct_pico": [float(p / s) if s else 0.0 for p, s in zip(en_pico, saturadas)],
-            "mxn_ineficiente": [float(v) for v in (dias.ineficiente_recargo + dias.ineficiente_alto).reindex(saturadas.index)],
-            "mm_max": [float(v) for v in raw.PRECIPITATION_MM.groupby(fecha).max()]}
+    lluvia, extra = ~raw.seco, raw.extra
+
+    def por_hora(mascara):
+        grupo = raw.sat[mascara].groupby(raw.HOUR).agg(["mean", "size"])
+        return {int(h): float(f["mean"]) for h, f in grupo.iterrows() if f["size"] >= MIN_ZONA_HORAS_POR_HORA}
+
+    pico_seco_normal = raw[raw.pico & ~lluvia & ~extra]
+    return {
+        "sat_por_hora": {"lluvia": por_hora(lluvia), "normal": por_hora(~lluvia & ~extra), "extra": por_hora(~lluvia & extra)},
+        "sat_por_zona": pico_seco_normal.groupby("ZONE").sat.mean().to_dict(),
+        "sat_pico": {t: {p: float(raw.sat[raw.pico & m & e].mean()) for p, e in (("normal", ~extra), ("extra", extra))}
+                     for t, m in (("seco", ~lluvia), ("lluvia", lluvia))},
+        "zona_min_lluvia": float(raw[raw.pico & lluvia & ~extra].groupby("ZONE").sat.mean().min()),
+        "sin_extra_por_hora": [int((raw.sat & ~extra & (raw.HOUR == h)).sum()) for h in range(24)],
+    }
 
 
 def kpis_reporte(excel):

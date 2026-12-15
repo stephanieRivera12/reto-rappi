@@ -2,12 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>Diagnóstico operacional · Rappi</title>
+<meta name="viewport" content="width=device-width"><title>Diagnóstico operacional · Rappi</title>
 <!--
-Maqueta del reporte (spec, apartado «Reporte»). Sin cifras: solo marcadores que rellena diagnostico.py.
+Maqueta del reporte. Sin cifras: solo marcadores que rellena diagnostico.py.
 Con llaves (dólar, llave, clave|campo:formato, llave): valor de `hallazgos` con la sintaxis de `rellenar`, escapado para HTML.
-Sin llaves (dólar y nombre): HTML armado por el script (mini-series, figuras, conclusiones, resumen).
+Sin llaves (dólar y nombre): HTML armado por el script (gráficas y filas de tablas).
 -->
 <style>
 *{box-sizing:border-box}
@@ -18,131 +17,179 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Robo
 .side a{display:flex;gap:10px;align-items:center;color:#c9cbe0;text-decoration:none;padding:9px 10px;border-radius:10px;margin-bottom:3px;font-size:13.5px}
 .side a span{min-width:34px;font-size:11px;font-weight:700;color:#8f93c0}
 .side a:hover,.side a.on{background:#6d4fe0;color:#fff}.side a:hover span,.side a.on span{color:#fff}
-.side .sep{height:1px;background:#2c3360;margin:14px 6px}
 main{margin-left:230px;padding:26px 34px 60px}
 .top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px}
 h1{margin:0;font-size:27px;letter-spacing:-.02em}.sub{color:#71758f;margin-top:4px}
-.acts{display:flex;gap:10px}.pill{border:1px solid #e1e3ef;background:#fff;border-radius:12px;padding:9px 14px;color:#3a3e5c;font-weight:600}
-.mes{display:inline-block}.mes::first-letter{text-transform:uppercase}
 .btn{background:#6d4fe0;color:#fff;border:0;border-radius:12px;padding:10px 18px;font-weight:700;cursor:pointer;font-size:14px}
 .card{background:#fff;border:1px solid #e9eaf3;border-radius:18px;box-shadow:0 1px 2px rgba(20,24,60,.04),0 8px 24px rgba(20,24,60,.04)}
-.sec-t{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8a8ea8;margin:4px 0 8px}
-.base{display:grid;grid-template-columns:1fr 1.3fr 1.3fr;margin-bottom:18px;background:#fbfbfe}
-.b-item{padding:14px 20px}.b-item+.b-item{border-left:1px solid #eceef6}.b-t{color:#71758f;font-weight:600;font-size:12.5px}
-.b-v{font-size:21px;font-weight:800;margin:3px 0 6px;letter-spacing:-.01em}.b-v small{font-size:12.5px;font-weight:600;color:#8a8ea8}
-.dia{display:grid;grid-template-columns:repeat(24,1fr);gap:2px}.dia i{height:14px;border-radius:3px;background:#e6e8f2}.dia i.on{background:#6d4fe0}
-.dia-l{display:flex;justify-content:space-between;font-size:11px;color:#9a9db5;margin-top:4px}
-.rango{position:relative;height:14px;border-radius:7px;background:#e6e8f2}.r-bar{position:absolute;top:0;bottom:0;background:#2aa79b;border-radius:7px}
-.r-med{position:absolute;top:-3px;width:3px;height:20px;background:#1c2240;border-radius:2px;transform:translateX(-50%)}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}
 .kpi{padding:16px 18px;color:var(--c)}.kpi-top{display:flex;gap:10px;align-items:center;color:#4a4e6b;font-weight:600}
 .k-sat{--c:#6d4fe0;--c-suave:#6d4fe01a}.k-pico{--c:#2aa79b;--c-suave:#2aa79b1a}.k-mxn{--c:#e0a23b;--c-suave:#e0a23b1a}.k-lluvia{--c:#3f7fd9;--c-suave:#3f7fd91a}
 .kpi-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:800;color:var(--c);background:var(--c-suave)}
-.kpi-mid{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-top:10px}
-.kpi-v{font-size:27px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;color:#1f2340}
+.kpi-v{margin-top:10px;font-size:27px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;color:#1f2340}
 .kpi-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 .chip{border-radius:8px;padding:2px 8px;font-weight:700;font-size:12px;color:var(--c);background:var(--c-suave)}.muted{color:#8a8ea8;font-size:12px}
-.spark{width:120px;height:44px;flex:none}.spark stop{stop-color:currentColor}.spark .s-arriba{stop-opacity:.28}.spark .s-abajo{stop-opacity:0}
-.spark polyline{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
-.grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-bottom:18px}
-.resumen,.lim,.m2,.defs{padding:20px 24px}.resumen h2,.lim h2,.m2 h2,.defs h2{margin:0 0 10px;font-size:17px}
 .defs h3{margin:18px 0 6px;font-size:14.5px}.defs h3:first-of-type{margin-top:4px}.defs h3 small{font-weight:400;color:#71758f}
 .defs th{text-align:left;font-size:12px;font-weight:600;color:#71758f;padding:6px 4px;border-bottom:1px solid #e3e6f0}
 .defs td:first-child{width:auto;color:inherit;font-weight:600}.defs td.n,.defs th.n{text-align:right;white-space:nowrap}
-.resumen p{margin:0 0 9px}.lim ul{margin:0;padding-left:18px}.lim li{margin-bottom:6px}
 table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #eef0f6;vertical-align:top}td:first-child{color:#71758f;width:42%}
-.hallazgo{padding:20px 24px;margin-bottom:18px}.h-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.h-head h2{margin:4px 0 0;font-size:19px}.tag{font-size:11px;font-weight:800;color:#6d4fe0;background:#efebff;border-radius:6px;padding:2px 7px}
-.verd{border-radius:999px;padding:5px 12px;font-weight:700;font-size:12.5px;white-space:nowrap}.ok{background:#e3f6ee;color:#178a5b}.no{background:#fde8e8;color:#b83a3a}.tend{background:#fff3dc;color:#a46b07}
-.lead{font-size:14.5px;color:#2b2f4d}.fig{margin:14px 0;background:#fafbfe;border:1px solid #eef0f6;border-radius:14px;padding:10px;text-align:center}.fig img{max-width:100%;height:auto}
+.tag{font-size:11px;font-weight:800;color:#6d4fe0;background:#efebff;border-radius:6px;padding:2px 7px}
 details{margin-top:6px}summary{cursor:pointer;color:#6d4fe0;font-weight:700}details p{color:#3a3e5c}
 code{background:#f1f2f8;padding:1px 5px;border-radius:5px}
 /* Pantallas angostas (solo pantalla; la impresión tiene su propia hoja): las tarjetas pasan a 2 columnas y luego a 1, sin desbordarse */
 @media screen and (max-width:1500px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media screen and (max-width:1100px){.side{display:none}main{margin-left:0;padding:20px 18px 48px}.grid2,.base{grid-template-columns:minmax(0,1fr)}.b-item+.b-item{border-left:0;border-top:1px solid #eceef6}}
-@media screen and (max-width:640px){.kpis{grid-template-columns:minmax(0,1fr)}.top{flex-direction:column;gap:12px}.kpi-v{white-space:normal}.spark{width:90px}}
+@media screen and (max-width:1100px){.side{display:none}main{margin-left:0;padding:20px 18px 48px}}
+@media screen and (max-width:640px){.kpis{grid-template-columns:minmax(0,1fr)}.top{flex-direction:column;gap:12px}.kpi-v{white-space:normal}}
+ 
+main{max-width:1180px}.pag{padding:26px 30px;margin-bottom:22px}.pag h2{margin:6px 0 8px;font-size:22px;letter-spacing:-.01em}
+.concl{font-size:16px;font-weight:600;margin:0 0 14px;max-width:75ch}.pag h3{font-size:14.5px;margin:16px 0 6px}
+.pag li{margin-bottom:6px}.pag ul,.pag ol{margin:0;padding-left:20px}.dos{display:grid;grid-template-columns:1fr 1fr;gap:26px}.figs{display:grid;gap:14px}.f23{grid-template-columns:36fr 49fr}.f45{grid-template-columns:50fr 36fr}
+.fig{background:#fafbfe;border:1px solid #eef0f6;border-radius:14px;padding:14px 16px;margin:0 0 16px}figcaption b{display:block;font-size:14.5px}figcaption span{color:#71758f;font-size:12.5px}.gr{display:block;width:100%;height:auto;margin-top:10px;font-family:inherit}
+.hacer{background:#efebff;border-radius:12px;padding:12px 16px;margin-top:16px}.hacer b{color:#4f34b8}
+.metodo{color:#71758f;font-size:12.5px;margin:12px 0 0}.glos{background:#f7f8fc;border:1px solid #e9eaf3;border-radius:12px;padding:10px 16px;font-size:13px;margin-top:18px}
+.kpis{margin:16px 0 20px}.kpi-v{font-size:25px}.dias td,.dias th{padding:5px 4px;text-align:left}.dias th{color:#71758f;font-size:12px}.dias td:first-child{color:inherit;width:auto}.dias .n{text-align:right}
+.anexo>summary{font-size:17px;padding:4px 0}.anexo h3{margin:24px 0 8px}.anexo details{margin:8px 0}.anexo .fig img{max-width:100%}.defs{border:0;padding:0}
+@media screen and (max-width:760px){.dos,.f23,.f45{grid-template-columns:minmax(0,1fr)}.pag{padding:18px 16px}.anexo table{display:block;overflow-x:auto}}
+.fig img{display:block;width:100%;height:auto}.fig>img{margin-top:10px}
 @page{size:A4;margin:10mm}
-@media print{
-.side,.acts{display:none}main{margin:0;padding:0}body{background:#fff;font-size:10.5px;line-height:1.4}
-.card{box-shadow:none}h1{font-size:20px}.top{margin-bottom:10px}
-.base,.kpis,.grid2{margin-bottom:10px}.b-item{padding:8px 12px}.b-v{font-size:16px}
-.kpis{gap:8px}.kpi{padding:10px 12px}.kpi-v{font-size:19px}.spark{width:80px;height:32px}
-.resumen,.lim,.m2,.hallazgo{padding:12px 16px}.resumen p{margin:0 0 6px}
-#resumen-pag{break-after:page}.hallazgo,.m2,.defs,.kpi,.base{break-inside:avoid}
-details>summary{display:none}
-}
-</style>
-</head>
-<body>
-<aside class="side">
-<div class="brand"><div class="logo">◆</div>Diagnóstico<br>operacional</div>
-<a href="#resumen" class="on"><span>▦</span>Resumen</a>
-<div class="sep"></div>
-<a href="#definiciones"><span>≡</span>Definiciones</a>
-<a href="#e0"><span>Etapa 0</span>Calidad y línea base</a>
-<a href="#p1"><span>P1</span>Saturación</a>
-<a href="#ha"><span>H-A</span>Estructura de zonas</a>
-<a href="#p2"><span>P2</span>Lluvia</a>
-<a href="#p3"><span>P3</span>Zonas vulnerables</a>
-<a href="#p4"><span>P4</span>Earnings</a>
-<a href="#p5"><span>P5</span>Pago y repartidores</a>
-<div class="sep"></div>
-<a href="#m2"><span>⇢</span>Datos para el Módulo 2</a>
-</aside>
+@media print{.side,.acts{display:none}main{margin:0;padding:0;max-width:none}body{background:#fff;font-size:11.5px;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.top{margin-bottom:8px}h1{font-size:20px}
+.card{box-shadow:none}.pag{border:0;padding:0;margin:0}.pag:not(.ult):not(#e0){break-after:page}.pag#e0{margin-bottom:14px}#e0 .fig img{max-height:45mm;object-fit:contain}.hacer{margin-top:8px;padding:8px 14px}.metodo{margin-top:6px}.fig{padding:8px 12px;margin-bottom:10px}.pag li{margin-bottom:3px}.concl{margin-bottom:8px}.anexo:not([open]){display:none}#anexo{break-before:page;border:0;padding:0}.kpi{padding:10px 12px}.kpis{grid-template-columns:repeat(4,1fr);gap:8px}.kpi-v{font-size:17px}.kpi-t{font-size:10.5px}.concl{font-size:14px}.fig,.hacer,.kpi{break-inside:avoid}}
+</style></head><body>
+<aside class="side"><div class="brand"><div class="logo">◆</div>Diagnóstico<br>operacional</div>
+<a href="#resumen"><span>▦</span>Resumen</a>
+<a href="#e0"><span>0</span>Punto de partida</a>
+<a href="#p1"><span>1</span>Cuándo y dónde</a>
+<a href="#lluvia"><span>2</span>Lluvia y zonas</a>
+<a href="#pago"><span>3</span>Pago extra</a>
+<a href="#limites"><span>4</span>Limitaciones</a>
+<a href="#anexo-s"><span>≡</span>Anexo técnico</a></aside>
 <main>
-<div class="top">
-<div><h1>Diagnóstico operacional</h1>
-<div class="sub">Oferta y demanda de repartidores · ${E0.zonas} zonas · ${E0.dias} días (${P4.mes}) · ${E0.filas:,} zona-horas · generado el ${reporte.fecha_generacion}</div></div>
-<div class="acts"><span class="pill">▦ <span class="mes">${P4.mes}</span></span><button class="btn" onclick="window.print()">⇩ Exportar PDF</button></div>
-</div>
-
-<div id="resumen-pag">
-<div class="sec-t" id="resumen">Línea base</div>
-<div class="card base" id="linea-base">
-<div class="b-item" id="base-datos"><div class="b-t">Datos analizados</div>
-<div class="b-v">${E0.filas:,} <small>zona-horas</small></div>
-<div class="muted">${E0.zonas} zonas · ${E0.dias} días · ${P4.mes}</div></div>
-<div class="b-item" id="base-pico"><div class="b-t">Horas pico</div>
-<div class="b-v">${E0.n_horas_pico} <small>de ${reporte.n_horas_dia} h</small></div>
-<div class="dia">$celdas_horas_pico</div>
-<div class="dia-l"><span>${reporte.hora_inicial} h</span><span>${E0.horas_pico} h</span><span>${reporte.hora_final} h</span></div></div>
-<div class="b-item" id="base-pago"><div class="b-t">Pago normal (estimado del Excel)</div>
-<div class="b-v">${E0.rango_normal.minimo:.1f} – ${E0.rango_normal.maximo:.1f} <small>MXN · mediana ${E0.rango_normal.mediana:.1f}</small></div>
-<div class="rango"><span class="r-bar" style="left:${reporte.rango.pos_minimo:.1f}%;width:${reporte.rango.ancho:.1f}%"></span><span class="r-med" style="left:${reporte.rango.pos_mediana:.1f}%"></span></div>
-<div class="dia-l"><span>${reporte.escala_earnings.minimo:g} MXN</span><span>niveles Recargo y Alto: ${E0.nivel.recargo.desde:g}+ MXN</span><span>${reporte.escala_earnings.maximo:g}</span></div></div>
-</div>
-
-<div class="sec-t">Indicadores del problema</div>
+<div class="top"><div><h1>Diagnóstico operacional</h1><div class="sub">Rappi · Monterrey · ${P4.mes}</div></div><div class="acts"><button class="btn" onclick="window.print()">⇩ Exportar PDF</button></div></div>
+<section id="resumen" class="card pag"><span class="tag">Resumen</span><h2>La saturación es predecible: ocurre en hora pico y empeora con la lluvia</h2>
+<p class="concl">Analizamos la oferta y la demanda de repartidores en ${E0.zonas} zonas de Monterrey durante ${P4.mes}.</p>
 <div class="kpis">
-<div class="card kpi k-sat" id="kpi-saturadas"><div class="kpi-top"><span class="kpi-ic">▲</span><span class="kpi-t">Zona-horas saturadas</span></div>
-<div class="kpi-mid"><div><div class="kpi-v">${P1.zh_saturadas:,}</div>
-<div class="kpi-sub"><span class="chip">${P1.pct_saturadas:.1%} del mes</span><span class="muted">${P1.pedidos_saturados:,} pedidos afectados</span></div></div>$miniserie_saturadas</div></div>
-<div class="card kpi k-pico" id="kpi-pico"><div class="kpi-top"><span class="kpi-ic">◷</span><span class="kpi-t">Saturación en hora pico</span></div>
-<div class="kpi-mid"><div><div class="kpi-v">${P1.pct_saturadas_en_hora_pico:.0%}</div>
-<div class="kpi-sub"><span class="chip">${E0.n_horas_pico} h del día</span><span class="muted">en ${P1.dias_con_saturacion} de ${E0.dias} días</span></div></div>$miniserie_pico</div></div>
-<div class="card kpi k-mxn" id="kpi-mxn"><div class="kpi-top"><span class="kpi-ic">$$</span><span class="kpi-t">Pago extra ineficiente</span></div>
-<div class="kpi-mid"><div><div class="kpi-v">${P4.mxn_ineficiente:,.0f} MXN</div>
-<div class="kpi-sub"><span class="chip">${P4.pct_ineficiente:.0%} del extra</span><span class="muted">de ${P4.mxn_extra_total:,.0f} MXN</span></div></div>$miniserie_mxn</div></div>
-<div class="card kpi k-lluvia" id="kpi-lluvia"><div class="kpi-top"><span class="kpi-ic">☂</span><span class="kpi-t">Efecto de la lluvia fuerte</span></div>
-<div class="kpi-mid"><div><div class="kpi-v">${P2.efecto_lluvia.fuerte:+.2f}</div>
-<div class="kpi-sub"><span class="chip">IC ${P2.efecto_lluvia.fuerte|ic:+.2f}</span><span class="muted">en el ratio pedidos/repartidor</span></div></div>$miniserie_lluvia</div></div>
-</div>
-
-<div class="grid2">
-<div class="card resumen" id="resumen-hallazgos"><h2>Resumen de hallazgos</h2>$resumen</div>
-<div><div class="card lim" id="limitaciones"><h2>Limitaciones</h2><ul>$limitaciones</ul></div></div>
-</div>
-</div>
-
-<section id="definiciones" class="card defs"><h2>Definiciones</h2>
+<div class="card kpi k-sat" id="kpi-saturadas"><div class="kpi-top"><span class="kpi-ic">▲</span><span class="kpi-t">Zona-horas saturadas</span></div><div class="kpi-v">${P1.zh_saturadas:,}</div><div class="kpi-sub"><span class="chip">${P1.pct_saturadas:.1%} del mes</span><span class="muted">${P1.pedidos_saturados:,} pedidos afectados</span></div></div>
+<div class="card kpi k-pico" id="kpi-pico"><div class="kpi-top"><span class="kpi-ic">◷</span><span class="kpi-t">Saturación en hora pico</span></div><div class="kpi-v">${P1.pct_saturadas_en_hora_pico:.0%}</div><div class="kpi-sub"><span class="chip">${E0.n_horas_pico} h del día</span><span class="muted">${P1.dias_con_saturacion} de ${E0.dias} días</span></div></div>
+<div class="card kpi k-mxn" id="kpi-mxn"><div class="kpi-top"><span class="kpi-ic">$$</span><span class="kpi-t">Pago extra ineficiente</span></div><div class="kpi-v">${P4.mxn_ineficiente:,.0f} MXN</div><div class="kpi-sub"><span class="chip">${P4.pct_ineficiente:.0%} del extra</span><span class="muted">de ${P4.mxn_extra_total:,.0f} MXN</span></div></div>
+<div class="card kpi k-lluvia" id="kpi-lluvia"><div class="kpi-top"><span class="kpi-ic">☂</span><span class="kpi-t">Efecto de la lluvia fuerte</span></div><div class="kpi-v">${P2.efecto_lluvia.fuerte:+.2f}</div><div class="kpi-sub"><span class="chip">en el ratio</span><span class="muted">frente a la misma hora en seco</span></div></div></div>
+<div class="dos"><div>
+<h3>Qué encontramos</h3>
+<ol>
+<li>Casi toda la saturación ocurre en las ${E0.n_horas_pico} horas pico, y se repite todos los días.</li>
+<li>La lluvia la empeora en todas las zonas. ${reporte.zonas_claras} son las más afectadas, seguidas de ${reporte.zona_justa}.</li>
+<li>Con recargo hay ${P5.efecto_rt_pct_agrupado.recargo:.0f}% más repartidores. En hora pico sin lluvia, ninguna zona con recargo se saturó.</li>
+<li><b>El pago extra no siempre llega a la hora correcta.</b><br><b>Sobra fuera de hora pico:</b> en ${P4.dias_ineficiente} días se pagó de más ${reporte.franjas_ineficiente}, cuando había repartidores suficientes.<br><b>Falta en hora pico:</b> casi todas las zona-horas que se saturaron (${P1.saturadas_sin_pago_extra} de ${P1.zh_saturadas}) tenían solo el pago normal.</li>
+</ol></div>
+<div>
+<h3>Qué recomendamos</h3>
+<ol>
+<li>Activar el recargo de forma preventiva en las horas pico: ${reporte.franjas_pico}.</li>
+<li>Cortar el nivel alto fuera de hora pico, salvo con lluvia fuerte.</li>
+<li>Alertar en las ${E0.zonas} zonas ante cualquier lluvia en hora pico, con prioridad en las ${P3.n_sensibles} más sensibles.</li>
+<li>Con lluvia, apuntar a un ratio de ${P3.objetivo_ratio.p80:.1f} y no de ${cfg.corte_saturacion}.</li>
+</ol></div></div>
+<div class="glos"><b>Ratio:</b> pedidos por cada repartidor conectado. Por encima de ${cfg.corte_saturacion} hay saturación. <b>Zona-hora:</b> una zona durante una hora. <b>Pago normal:</b> de ${E0.rango_normal.minimo:g} a ${E0.rango_normal.maximo:g} MXN por pedido. <b>Recargo:</b> de ${E0.nivel.recargo.desde:g} a ${E0.nivel.recargo.hasta:g} MXN. <b>Nivel alto:</b> de ${E0.nivel.alto.desde:g} a ${E0.nivel.alto.hasta:g} MXN. <b>(tendencia):</b> hay pocos días de datos para asegurarlo.</div></section>
+<section id="e0" class="card pag "><span class="tag">Etapa 0 · Punto de partida</span><h2>¿Cómo se paga hoy?</h2>
+<p class="concl">Se paga en tres niveles: normal, recargo y alto. El pago extra llega sobre todo en hora pico.</p>
+<figure class="fig"><figcaption><b>El pago extra se concentra en las horas pico</b><span>Cada punto es una zona-hora.</span></figcaption>$grafica_pago</figure>
+<ul>
+<li>En hora pico, el ${E0.pago_extra_en_pico:.0%} de las zona-horas tiene pago extra. En cualquier otra hora no pasa del ${E0.max_extra_fuera_de_pico:.0%}.</li>
+<li>Los datos están completos: no hay filas vacías ni repetidas.</li>
+</ul>
+<div class="hacer"><b>Qué hacer.</b> Contar como pago extra todo lo que pase del pago normal.</div></section>
+<section id="p1" class="card pag "><span class="tag">1 · Cuándo y dónde</span><h2>¿Cuándo y dónde se satura la operación?</h2>
+<p class="concl">Se satura a la hora de la comida y de la cena. El resto del día casi nunca.</p>
+<figure class="fig"><figcaption><b>La saturación se concentra en la comida y la cena</b><span>Franja naranja: horas pico. Morado: las ${reporte.n_zonas_destacadas} zonas con más saturación.</span></figcaption>$grafica_saturacion</figure>
+<ul>
+<li>Sin lluvia y fuera de hora pico no se saturó ninguna zona.</li>
+<li>${reporte.zonas_mas_saturadas} son las que más se saturan en un día normal.</li>
+<li>En hora pico sin lluvia, las zonas no difieren de forma estructural. Su ratio se aleja como mucho ${HA.max_desv_pico_seca:.1%} del de la ciudad.</li>
+</ul>
+<p class="metodo"><b>Cómo lo medimos.</b> Para comparar zonas usamos solo horas pico, sin lluvia y con pago normal. Así la lluvia y el recargo no distorsionan el resultado.</p>
+<div class="hacer"><b>Qué hacer.</b> Activar el recargo antes de las ${reporte.inicios_pico} h, empezando por las ${reporte.n_zonas_destacadas} zonas que más se saturan.</div></section>
+<section id="lluvia" class="card pag "><span class="tag">2 · Lluvia y zonas</span><h2>¿Qué hace la lluvia y a qué zonas golpea más?</h2>
+<p class="concl">La lluvia trae más pedidos y deja menos repartidores. Tres zonas lo sufren más que el resto.</p>
+<div class="figs f23">
+<figure class="fig"><figcaption><b>Más lluvia, más pedidos por repartidor</b><span>Cuánto sube el ratio frente a la misma zona y hora en seco.</span></figcaption>$grafica_lluvia</figure>
+<figure class="fig"><figcaption><b>Las zonas más sensibles cruzan el límite con lluvia</b><span>Ratio medio en seco (hueco) y con lluvia moderada o fuerte (lleno).</span></figcaption>$grafica_zonas</figure></div>
+<ul>
+<li>Con lluvia fuerte, los pedidos suben ${P2.cambio_pedidos_pct.fuerte:.0f}% y los repartidores bajan ${reporte.caida_repartidores.fuerte:.0f}% (tendencia).</li>
+<li>El efecto es inmediato. Una hora después de que para de llover, ya no se nota.</li>
+<li>Las tres zonas más sensibles son de montaña o de acceso por carretera. Pierden ${reporte.caida_repartidores.sensibles:.0f}% de sus repartidores, frente a ${reporte.caida_repartidores.resto:.0f}% en el resto (tendencia).</li>
+<li>${reporte.zonas_claras} destacan con claridad. ${reporte.zona_justa}, con menos margen.</li>
+<li>Ninguna zona está a salvo. Con lluvia en hora pico y pago normal se saturó el ${reporte.sat_pico.lluvia.normal:.0%} de las zona-horas. En la zona menos afectada fue el ${reporte.sat_pico_lluvia_zona_min:.0%}.</li>
+</ul>
+<p class="metodo"><b>Cómo lo medimos.</b> Comparamos cada hora de lluvia con la misma zona y hora en seco. El efecto ya descuenta la hora, la zona, el día de la semana y el nivel de pago.</p>
+<div class="hacer"><b>Qué hacer.</b> Alertar en las ${E0.zonas} zonas ante cualquier lluvia en hora pico y atender primero a las ${P3.n_sensibles} sensibles. Apuntar a un ratio de ${P3.objetivo_ratio.p80:.1f}: así la zona queda bajo el límite en ${P3.de_cada_diez.p80} de cada diez horas.</div></section>
+<section id="pago" class="card pag "><span class="tag">3 · Pago extra</span><h2>¿Está bien calibrado el pago extra?</h2>
+<p class="concl">No. Sobra fuera de hora pico y falta en hora pico.</p>
+<div class="figs f45">
+<figure class="fig"><figcaption><b>El pago extra sobra a unas horas y falta en otras</b><span>Suma de las ${E0.zonas} zonas en el mes.</span></figcaption>$grafica_pago_por_hora</figure>
+<figure class="fig"><figcaption><b>Con pago extra casi no hay saturación</b><span>Solo horas pico.</span></figcaption>$grafica_pago_y_saturacion</figure></div>
+<div class="dos"><div>
+<h3>Días con gasto ineficiente</h3>
+<table class="dias">
+<tr><th>Día</th><th>Horas</th><th class="n">Pagado de más</th></tr>$filas_dias_ineficiente</table></div><div>
+<h3>Qué nos dice</h3>
+<ul>
+<li>El ${P4.pct_ineficiente_alto:.0%} del gasto ineficiente fue de nivel alto.</li>
+<li>Faltó pago extra en ${P4.zh_subinversion} zona-horas saturadas. Los peores días fueron el ${reporte.dias_peores}, todos con lluvia.</li>
+<li>El nivel alto suma ${P5.efecto_rt_pct_agrupado.alto:.0f}% de repartidores, casi el doble que el recargo.</li>
+<li><b>Pagar más se asocia con menos saturación, pero depende de la hora y de la lluvia.</b><br><b>En hora pico</b> es donde más se nota: con pago extra casi no hay saturación, llueva o no.<br><b>Fuera de pico y sin lluvia</b> no cambia nada, porque no hay saturación que evitar.<br><b>Con lluvia fuerte</b> el recargo atrae aún más repartidores: ${P5.efecto_rt_pct.recargo.fuerte:.0f}% más, frente a ${P5.efecto_rt_pct.recargo.seco:.0f}% en seco (tendencia).</li>
+</ul></div></div>
+<p class="metodo"><b>Cómo lo medimos.</b> Es ineficiente el pago extra en horas que, sin él, ya tendrían un ratio de ${cfg.corte_ineficiente} o menos. El efecto en repartidores se compara siempre con el pago normal bajo la misma lluvia.</p>
+<div class="hacer"><b>Qué hacer.</b> Mover el gasto: quitar el nivel alto fuera de pico, salvo con lluvia fuerte, y poner recargo en las horas pico que hoy no lo tienen.</div></section>
+<section id="limites" class="card pag ult"><span class="tag">4 · Limitaciones</span><h2>¿Qué no podemos asegurar todavía?</h2>
+<p class="concl">Los patrones son claros, pero vienen de un solo mes con pocos días de lluvia.</p>
+<div class="dos"><div>
+<h3>Limitaciones</h3>
+<ul>
+<li><b>Un mes de datos.</b> No sabemos si cambia en otras épocas del año.</li>
+<li><b>Pocos días de lluvia.</b> Hubo ${E0.dias_por_tramo.ligera} con lluvia ligera, ${E0.dias_por_tramo.moderada} con moderada y ${E0.dias_por_tramo.fuerte} con fuerte.</li>
+<li><b>El pago no se puede leer como causa.</b> Se fija mirando la demanda.</li>
+<li><b>La excepción por lluvia fuerte</b> fuera de pico se apoya en un solo día.</li>
+<li><b>Falta el costo.</b> No estimamos cuánto costaría el recargo preventivo.</li>
+</ul></div><div>
+<h3>Con más tiempo o datos</h3>
+<ul>
+<li>Probar el recargo preventivo en unas zonas sí y en otras no, para medir su efecto real.</li>
+<li>Sumar una temporada de lluvias completa.</li>
+<li>Comparar el costo del recargo con el valor de los pedidos que se pierden.</li>
+</ul></div></div>
+<div class="hacer"><b>Qué hacer.</b> Empezar con una prueba pequeña en hora pico antes de llevar el recargo preventivo a toda la ciudad.</div></section>
+<section id="anexo-s" class="card pag ult"><details class="anexo" id="anexo"><summary>Anexo técnico: método, intervalos, definiciones y parámetros del Módulo 2</summary>
+<h3>Metodología</h3>
+<ul>
+<li><b>IC:</b> intervalo de confianza del ${cfg.nivel_ic:.0%}. Es el rango donde probablemente está el valor real.</li>
+<li><b>Remuestreo por días.</b> La lluvia es la misma en toda la ciudad, así que las zona-horas de un mismo día no son independientes. Por eso se remuestrean días completos.</li>
+<li><b>Errores agrupados por fecha</b> en las regresiones de lluvia y de pago.</li>
+<li><b>Regla de IC.</b> Con menos de ${cfg.min_dias_ic} días, o menos de ${cfg.min_filas_celda_p5} filas en el análisis de pago, no se calcula. Esas cifras se marcan como tendencia.</li>
+<li><b>Controles de la lluvia:</b> nivel de pago, hora, zona y día de la semana.</li>
+<li><b>Pago y lluvia.</b> La prueba conjunta rechaza que el efecto del pago sea igual en todos los tramos (${P5.p_texto}). Es tendencia porque las celdas con lluvia tienen como máximo ${P5.dias_max_celda_interaccion} días.</li>
+<li><b>Spearman</b> entre ratio y mm/h: ${P2.spearman.rho:.2f}. Es solo un dato inicial: no separa la lluvia de la hora ni de la zona.</li>
+</ul>
+<h3>Resultados con su intervalo</h3><div class="defs">
+<table>
+<tr><th>Resultado</th><th>Valor</th><th>IC ${cfg.nivel_ic:.0%}</th><th>Muestra</th></tr>
+<tr><td>Ratio con lluvia ligera</td><td>${P2.efecto_lluvia.ligera:+.2f}</td><td>${P2.efecto_lluvia.ligera|ic_inferior:+.2f} a ${P2.efecto_lluvia.ligera|ic_superior:+.2f}</td><td>${P2.efecto_lluvia.ligera|dias} días</td></tr>
+<tr><td>Ratio con lluvia moderada</td><td>${P2.efecto_lluvia.moderada:+.2f}</td><td>${P2.efecto_lluvia.moderada|ic_inferior:+.2f} a ${P2.efecto_lluvia.moderada|ic_superior:+.2f}</td><td>${P2.efecto_lluvia.moderada|dias} días</td></tr>
+<tr><td>Ratio con lluvia fuerte</td><td>${P2.efecto_lluvia.fuerte:+.2f}</td><td>${P2.efecto_lluvia.fuerte|ic_inferior:+.2f} a ${P2.efecto_lluvia.fuerte|ic_superior:+.2f}</td><td>${P2.efecto_lluvia.fuerte|dias} días</td></tr>
+$filas_ic_zonas
+<tr><td>Repartidores con recargo</td><td>${P5.efecto_rt_pct_agrupado.recargo:+.0f} %</td><td>${P5.efecto_rt_pct_agrupado.recargo|ic_inferior:+.0f} a ${P5.efecto_rt_pct_agrupado.recargo|ic_superior:+.0f}</td><td>${P5.efecto_rt_pct_agrupado.recargo|dias} días</td></tr>
+<tr><td>Repartidores con nivel alto</td><td>${P5.efecto_rt_pct_agrupado.alto:+.0f} %</td><td>${P5.efecto_rt_pct_agrupado.alto|ic_inferior:+.0f} a ${P5.efecto_rt_pct_agrupado.alto|ic_superior:+.0f}</td><td>${P5.efecto_rt_pct_agrupado.alto|dias} días</td></tr>
+<tr><td>Repartidores una hora después del pago extra</td><td>${P5.desfase_t1:+.0f} %</td><td>${P5.desfase_t1|ic_inferior:+.0f} a ${P5.desfase_t1|ic_superior:+.0f}</td><td>${P5.desfase_pares:,} pares</td></tr>
+<tr><td>Saturación en pico seco sin pago extra</td><td>${P1.pct_sat_pico_seca_sin_pago_extra:.0%}</td><td>${P1.pct_sat_pico_seca_sin_pago_extra|ic_inferior:.0%} a ${P1.pct_sat_pico_seca_sin_pago_extra|ic_superior:.0%}</td><td>${P1.pct_sat_pico_seca_sin_pago_extra|dias} días</td></tr>
+<tr><td>Saturación en pico seco, ${reporte.zona_max}</td><td>${P1.zona_max_estimacion:.0%}</td><td>${P1.zona_max_estimacion|ic_inferior:.0%} a ${P1.zona_max_estimacion|ic_superior:.0%}</td><td>${P1.zona_max_estimacion|dias} días</td></tr>
+<tr><td>Saturación en pico seco, ${reporte.zona_min}</td><td>${P1.zona_min_estimacion:.0%}</td><td>${P1.zona_min_estimacion|ic_inferior:.0%} a ${P1.zona_min_estimacion|ic_superior:.0%}</td><td>${P1.zona_min_estimacion|dias} días</td></tr>
+<tr><td>Variación de la proyección, ${P3.de_cada_diez.p80} de cada diez horas</td><td>${P3.variacion_proyeccion_pct.p80:+.0f} %</td><td>${P3.variacion_proyeccion_pct.p80|ic_inferior:+.0f} a ${P3.variacion_proyeccion_pct.p80|ic_superior:+.0f}</td><td>${P3.variacion_proyeccion_pct.p80|dias} días</td></tr></table></div><div id="definiciones" class="defs">
 <h3 id="tabla-ratio">Categorías del ratio <small>(pedidos ÷ repartidores conectados)</small></h3>
 <table>
-<tr><th>Categoría</th> <th>Ratio</th> <th>Origen</th> <th class="n">Zona-horas</th> <th class="n">Pedidos</th></tr>
-<tr><td>Sobre-oferta</td> <td>&lt; ${reporte.ratio.sobre_oferta.hasta:g}</td> <td>Caso</td> <td class="n">${reporte.ratio.sobre_oferta.zona_horas:,} (${reporte.ratio.sobre_oferta.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.sobre_oferta.pedidos:,} (${reporte.ratio.sobre_oferta.pct_pedidos:.1%})</td></tr>
-<tr><td>Holgura</td> <td>${reporte.ratio.holgura.desde:g} – ${reporte.ratio.holgura.hasta:g}</td> <td>Propia</td> <td class="n">${reporte.ratio.holgura.zona_horas:,} (${reporte.ratio.holgura.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.holgura.pedidos:,} (${reporte.ratio.holgura.pct_pedidos:.1%})</td></tr>
-<tr><td>Saludable</td> <td>${reporte.ratio.saludable.desde:g} – ${reporte.ratio.saludable.hasta:g}</td> <td>Caso</td> <td class="n">${reporte.ratio.saludable.zona_horas:,} (${reporte.ratio.saludable.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.saludable.pedidos:,} (${reporte.ratio.saludable.pct_pedidos:.1%})</td></tr>
-<tr><td>Zona de riesgo</td> <td>${reporte.ratio.zona_de_riesgo.desde:g} – ${reporte.ratio.zona_de_riesgo.hasta:g}</td> <td>Propia</td> <td class="n">${reporte.ratio.zona_de_riesgo.zona_horas:,} (${reporte.ratio.zona_de_riesgo.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.zona_de_riesgo.pedidos:,} (${reporte.ratio.zona_de_riesgo.pct_pedidos:.1%})</td></tr>
-<tr><td>Saturación</td> <td>&gt; ${reporte.ratio.saturacion.desde:g}</td> <td>Caso</td> <td class="n">${reporte.ratio.saturacion.zona_horas:,} (${reporte.ratio.saturacion.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.saturacion.pedidos:,} (${reporte.ratio.saturacion.pct_pedidos:.1%})</td></tr>
+<tr><th>Categoría</th> <th>Ratio</th> <th class="n">Zona-horas</th> <th class="n">Pedidos</th></tr>
+<tr><td>Sobre-oferta</td> <td>&lt; ${reporte.ratio.sobre_oferta.hasta:g}</td> <td class="n">${reporte.ratio.sobre_oferta.zona_horas:,} (${reporte.ratio.sobre_oferta.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.sobre_oferta.pedidos:,} (${reporte.ratio.sobre_oferta.pct_pedidos:.1%})</td></tr>
+<tr><td>Holgura</td> <td>${reporte.ratio.holgura.desde:g} – ${reporte.ratio.holgura.hasta:g}</td> <td class="n">${reporte.ratio.holgura.zona_horas:,} (${reporte.ratio.holgura.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.holgura.pedidos:,} (${reporte.ratio.holgura.pct_pedidos:.1%})</td></tr>
+<tr><td>Saludable</td> <td>${reporte.ratio.saludable.desde:g} – ${reporte.ratio.saludable.hasta:g}</td> <td class="n">${reporte.ratio.saludable.zona_horas:,} (${reporte.ratio.saludable.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.saludable.pedidos:,} (${reporte.ratio.saludable.pct_pedidos:.1%})</td></tr>
+<tr><td>Zona de riesgo</td> <td>${reporte.ratio.zona_de_riesgo.desde:g} – ${reporte.ratio.zona_de_riesgo.hasta:g}</td> <td class="n">${reporte.ratio.zona_de_riesgo.zona_horas:,} (${reporte.ratio.zona_de_riesgo.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.zona_de_riesgo.pedidos:,} (${reporte.ratio.zona_de_riesgo.pct_pedidos:.1%})</td></tr>
+<tr><td>Saturación</td> <td>&gt; ${reporte.ratio.saturacion.desde:g}</td> <td class="n">${reporte.ratio.saturacion.zona_horas:,} (${reporte.ratio.saturacion.pct_zona_horas:.1%})</td> <td class="n">${reporte.ratio.saturacion.pedidos:,} (${reporte.ratio.saturacion.pct_pedidos:.1%})</td></tr>
 </table>
 <h3 id="tabla-lluvia">Tramos de lluvia <small>(mm/h, según la American Meteorological Society)</small></h3>
 <table>
@@ -151,32 +198,11 @@ details>summary{display:none}
 <tr><td>Ligera</td> <td>&gt; ${reporte.lluvia.ligera.desde:g} y ≤ ${reporte.lluvia.ligera.hasta:g}</td> <td class="n">${reporte.lluvia.ligera.zona_horas:,}</td> <td class="n">${reporte.lluvia.ligera.horas:,}</td> <td class="n">${reporte.lluvia.ligera.dias}</td> <td class="n">${reporte.lluvia.ligera.pct_saturadas:.1%}</td></tr>
 <tr><td>Moderada</td> <td>&gt; ${reporte.lluvia.moderada.desde:g} y ≤ ${reporte.lluvia.moderada.hasta:g}</td> <td class="n">${reporte.lluvia.moderada.zona_horas:,}</td> <td class="n">${reporte.lluvia.moderada.horas:,}</td> <td class="n">${reporte.lluvia.moderada.dias}</td> <td class="n">${reporte.lluvia.moderada.pct_saturadas:.1%}</td></tr>
 <tr><td>Fuerte</td> <td>&gt; ${reporte.lluvia.fuerte.desde:g}</td> <td class="n">${reporte.lluvia.fuerte.zona_horas:,}</td> <td class="n">${reporte.lluvia.fuerte.horas:,}</td> <td class="n">${reporte.lluvia.fuerte.dias}</td> <td class="n">${reporte.lluvia.fuerte.pct_saturadas:.1%}</td></tr>
-</table></section>
-
-<section id="e0" class="card hallazgo"><div class="h-head"><div><span class="tag">Etapa 0</span><h2>¿Los datos son utilizables y cuál es el pago normal?</h2></div><span class="verd ok">Datos válidos</span></div>
-<p class="lead">$principal_e0</p>$figuras_e0<details><summary>Detalle y controles</summary>$detalle_e0</details></section>
-
-<section id="p1" class="card hallazgo"><div class="h-head"><div><span class="tag">P1</span><h2>¿Cuándo y dónde se satura la operación?</h2></div>$veredicto_p1</div>
-<p class="lead">$principal_p1</p>$figuras_p1<details><summary>Detalle y controles</summary>$detalle_p1</details></section>
-
-<section id="ha" class="card hallazgo"><div class="h-head"><div><span class="tag">H-A</span><h2>¿Hay zonas con ratio alto incluso sin lluvia?</h2></div>$veredicto_ha</div>
-<p class="lead">$principal_ha</p>$figuras_ha<details><summary>Detalle y controles</summary>$detalle_ha</details></section>
-
-<section id="p2" class="card hallazgo"><div class="h-head"><div><span class="tag">P2</span><h2>¿La lluvia explica la saturación y por qué?</h2></div>$veredicto_p2</div>
-<p class="lead">$principal_p2</p>$figuras_p2<details><summary>Detalle y controles</summary>$detalle_p2</details></section>
-
-<section id="p3" class="card hallazgo"><div class="h-head"><div><span class="tag">P3</span><h2>¿Qué zonas sufren más con la lluvia?</h2></div>$veredicto_p3</div>
-<p class="lead">$principal_p3</p>$figuras_p3<details><summary>Detalle y controles</summary>$detalle_p3</details></section>
-
-<section id="p4" class="card hallazgo"><div class="h-head"><div><span class="tag">P4</span><h2>¿El pago extra está bien calibrado?</h2></div>$veredicto_p4</div>
-<p class="lead">$principal_p4</p>$figuras_p4<details><summary>Detalle y controles</summary>$detalle_p4</details></section>
-
-<section id="p5" class="card hallazgo"><div class="h-head"><div><span class="tag">P5</span><h2>¿Cuántos repartidores atrae el pago extra?</h2></div>$veredicto_p5</div>
-<p class="lead">$principal_p5</p>$figuras_p5<details><summary>Detalle y controles</summary>$detalle_p5</details></section>
-
-<section id="m2" class="card m2"><h2>Valores para el módulo siguiente</h2>
+</table></div>
+<p class="metodo">Los límites de Sobre-oferta, Saludable y Saturación vienen del caso. Holgura y Zona de riesgo son definiciones propias para cubrir los huecos.</p>
+<h3>Parámetros para el Módulo 2</h3><div id="m2">
 <table>
-<tr><td>Rango normal de earnings (estimado)</td><td>${E0.rango_normal.minimo:g} – ${E0.rango_normal.mediana:g} – ${E0.rango_normal.maximo:g} MXN (n = ${E0.rango_normal.n:,})</td></tr>
+<tr><td>Rango normal de pago (estimado)</td><td>${E0.rango_normal.minimo:g} – ${E0.rango_normal.mediana:g} – ${E0.rango_normal.maximo:g} MXN (n = ${E0.rango_normal.n:,})</td></tr>
 <tr><td>Niveles de pago (MXN)</td><td>Normal ${E0.nivel.normal.desde:g}–${E0.nivel.normal.hasta:g} · Recargo ${E0.nivel.recargo.desde:g}–${E0.nivel.recargo.hasta:g} · Alto ${E0.nivel.alto.desde:g}–${E0.nivel.alto.hasta:g}</td></tr>
 <tr><td>Horas pico</td><td>${E0.horas_pico} h</td></tr>
 <tr><td>Efecto de la lluvia en el ratio</td><td>ligera ${P2.efecto_lluvia.ligera:+.2f} · moderada ${P2.efecto_lluvia.moderada:+.2f} · fuerte ${P2.efecto_lluvia.fuerte:+.2f}</td></tr>
@@ -188,22 +214,8 @@ details>summary{display:none}
 <tr><td>Variación de la proyección</td><td>${P3.variacion_proyeccion_pct.p80:+.0f} % en ${P3.de_cada_diez.p80} de cada diez horas de alerta, ${P3.variacion_proyeccion_pct.p90:+.0f} % en ${P3.de_cada_diez.p90} de cada diez</td></tr>
 <tr><td>Zonas más sensibles</td><td>${P3.zonas_sensibles}</td></tr>
 <tr><td>Ratios esperados</td><td>${P3.n_celdas_ratio_esperado:,} (por zona, hora y tramo de lluvia)</td></tr>
-</table>
-<p class="muted">Archivo: ${cierre.archivo_json}</p></section>
+</table></div>
+<p class="metodo">El pago normal de ${E0.rango_normal.minimo:g} a ${E0.rango_normal.maximo:g} MXN se mide en horas sanas, secas y fuera de pico. Como nivel de pago, el normal llega hasta ${E0.nivel.normal.hasta:g} MXN. Archivo: <code>${cierre.archivo_json}</code></p>
+<h3>Gráficas de apoyo</h3>$figuras_apoyo</details></section>
 </main>
-<script>
-/* Al imprimir se abren los «Detalle y controles» cerrados (el navegador no pinta el contenido de un details cerrado) y después se vuelven a cerrar */
-(function () {
-  var cerrados = [];
-  addEventListener("beforeprint", function () {
-    cerrados = Array.prototype.filter.call(document.querySelectorAll("details"), function (d) { return !d.open; });
-    cerrados.forEach(function (d) { d.open = true; });
-  });
-  addEventListener("afterprint", function () {
-    cerrados.forEach(function (d) { d.open = false; });
-    cerrados = [];
-  });
-})();
-</script>
-</body>
-</html>
+<script>document.querySelector('a[href="#anexo-s"]').onclick=function(){document.getElementById('anexo').open=true}</script></body></html>

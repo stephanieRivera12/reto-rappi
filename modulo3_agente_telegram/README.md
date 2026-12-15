@@ -126,46 +126,57 @@ La demo no depende de que llueva ese día: repite una tarde de lluvia real de ma
 3. Ejecutar:
 
    ```bash
-   uv run python modulo3_agente_telegram/agente.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
+   uv run python modulo3_agente_telegram/agente.py repetir --desde 2024-03-28T17 --hasta 2024-03-28T22
    ```
 
-4. En el grupo llegan las aperturas de las 19:00, las escaladas y subidas de las 20:00 y 21:00, y
-   al final el resumen del 12/03.
+4. En el grupo llegan las aperturas de las 17:00 (casi todas BAJO), las escaladas de las 18:00 y
+   19:00, y al final el resumen del 28/03. Ese día se pagó el earnings normal (~56 MXN), así que lo
+   proyectado se puede comparar con lo real (ver la sección 10).
 5. Mostrar en la base las alucinaciones (si hubo) y en `modulo2_motor_alertas/datos/repeticion.log`
    el origen de cada texto (`llm`, `llm_corregido`, `plantilla_alucinacion`, `plantilla_fallo_llm`).
 
-Un mensaje se ve así en Telegram (forma real; ratios ilustrativos; las tablas salen en
+El mensaje de las 19:00 se ve así en Telegram (cifras de la corrida; las tablas salen en
 monoespaciado y la acción es la de respaldo):
 
 ```
 🚨 ALERTA OPERATIVA | MONTERREY
-Actualización 19:30 · lluvia fuerte · hasta 7.9 mm/h · 14 zonas
+Actualización 18:30 · lluvia fuerte · 9.6 mm/h · 14 zonas
 
 🔴 CRÍTICO — 1 zona
 Zona      Earnings  Ratio
-Santiago  79 → 97   3.4
-⏰ Ajusta antes de las 20:00
+Santiago  74 → 97   4.9
+⏰ Ajusta antes de las 19:00
 
 🟠 ALTO — 13 zonas
 Zona                Earnings  Ratio
-Centro              64 → 72   2.1
-Carretera Nacional  71 → 88   2.6
+Centro              55 → 78   2.7
+Carretera Nacional  65 → 95   3.6
 …
-⏰ Ajusta antes de las 20:00
+⏰ Ajusta antes de las 19:00
 
 ⚠️ CAMBIOS RELEVANTES
+• Centro: BAJO → ALTO
+• Santa Catarina: MEDIO → ALTO
 • Santiago: ALTO → CRÍTICO
-• Cumbres Poniente: MEDIO → ALTO
+…
 
 📌 ACCIÓN DE OPERACIONES
-1. Ajusta las zonas CRÍTICO antes de las 20:00.
-2. Ajusta las zonas ALTO antes de las 20:00.
+1. Ajusta las zonas CRÍTICO antes de las 19:00.
+2. Ajusta las zonas ALTO antes de las 19:00.
 
-Próxima evaluación 20:30
+Próxima evaluación 19:30
+```
+
+Y así empieza el resumen del día:
+
+```
+📊 RESUMEN DIARIO | MONTERREY
+28/03 · 31 alertas · 16 saturaciones · 26 aciertos · 2 falsos positivos · 3 en seguimiento
 ```
 
 Las secciones van de mayor a menor nivel (CRÍTICO, ALTO, MEDIO, BAJO), separadas también por hora
-límite; MEDIO dice "Mantén y vigila hasta las…". Los cierres van en "✅ TERMINAN". Las zonas que no
+límite. MEDIO es precaución: dice "Mantén y vigila hasta las…" y no cambia el pago. BAJO dice "Poca
+probabilidad de saturación". Los cierres van en "✅ TERMINAN". Las zonas que no
 cambiaron en la revisión no aparecen. La próxima evaluación es la revisión más la frecuencia del
 motor (una hora en `repetir`, `FRECUENCIA_MIN` en vivo). Los nombres de zona se muestran sin el
 prefijo `MTY_` ni guiones bajos.
@@ -255,8 +266,16 @@ Trade-offs:
 
 **¿Cómo manejan los falsos positivos?** El resumen diario compara cada alerta con lo que pasó y lo
 agrupa por hora, con las mayores desviaciones. En
-repetición, con el ratio real del Excel: es falso positivo si se alertó y el ratio real no llegó al
-corte de saturación (1.8). En vivo no hay ratio real (no tenemos pedidos) y el mensaje lo dice; ahí
+repetición, con el ratio real del Excel y el corte de saturación (1.8), cada alerta se juzga por lo
+que predijo su nivel:
+
+| Nivel | Qué predice o pide | Saturó | No saturó |
+|---|---|---|---|
+| ALTO y CRÍTICO | Saturación: ajustar earnings | Acierto | Falso positivo |
+| MEDIO | Precaución: seguimiento, sin cambiar el pago | En seguimiento | En seguimiento |
+| BAJO | Poca probabilidad de saturación | No es acierto | Acierto |
+
+Una alerta BAJO que satura solo se ve en el total de saturaciones. En vivo no hay ratio real (no tenemos pedidos) y el mensaje lo dice; ahí
 es falso positivo si se pronosticó lluvia y Open-Meteo no la observó (`past_days`).
 
 **¿Y la fatiga de alertas?** Varias capas: el motor solo avisa al cambiar algo (abrir, escalar,
@@ -273,15 +292,17 @@ grupo. Hoy falta generalizar la zona horaria, fija en `America/Monterrey`.
 
 La lluvia es la misma en toda la ciudad, pero cada zona reacciona distinto. El Módulo 1 calcula
 por zona cuánto sube el ratio por cada mm/h (pendiente) y el motor la usa para el nivel. Ejemplo
-real de la demo, el 12/03 a las 19:00 con 2.9 mm/h:
+real de la demo, el 28/03 a las 18:00 con 7.0 mm/h:
 
-| Zona | Pendiente en hora pico (ratio por mm/h) | Ratio base a las 19 h | Ratio proyectado | Nivel y acción |
+| Zona | Pendiente fuera de hora pico (ratio por mm/h) | Ratio base a las 18 h | Ratio proyectado | Nivel y acción |
 |---|---|---|---|---|
-| Santiago | 0.32 | 1.78 | ~2.7 | 🔴 ALTO: subir de 55 a 79 MXN |
-| Cumbres Poniente | 0.075 | 1.55 | ~1.8 | 🟡 MEDIO: mantener 55 MXN y vigilar |
+| Santiago | 0.23 | 0.82 | ~2.4 | 🟠 ALTO: subir de 55 a 74 MXN |
+| Santa Catarina | 0.115 | 0.83 | ~1.6 | 🟡 MEDIO: mantener 55 MXN y dar seguimiento |
+| Centro | 0.053 | 0.83 | ~1.2 | 🟢 BAJO: poca probabilidad de saturación |
 
 Pendientes y bases de `modulo1_diagnostico/salidas/parametros_modulo2.json`; ratios y acciones de
-la corrida de `repetir` sobre ese día.
+la corrida de `repetir` sobre ese día. Centro ya estaba en BAJO desde las 17:00, así que a las 18:00
+no se volvió a avisar.
 
 ## 10. Limitaciones y qué haríamos con más tiempo
 
@@ -289,10 +310,12 @@ la corrida de `repetir` sobre ese día.
   (en la demo, de 6 a 10). Con más meses, el dato sería más firme.
 - **En repetición el pronóstico es la lluvia real**, así que no se mide el error del pronóstico.
   Con más tiempo usaríamos los pronósticos históricos de Open-Meteo.
-- **El ratio real ya incluye el pago que se aplicó ese día.** En la demo del 12/03 el ratio real
-  quedó entre ~1.0 y ~1.5 mientras el proyectado iba de ~1.8 a ~4.1, y el resumen dice
-  "40 alertas · 0 saturaciones · 40 falsos positivos" (ratio promedio 2.53 proyectado vs. 1.17 real). No se puede leer como error del motor ni como efecto
-  de la alerta, porque no sabemos qué habría pasado sin ese pago.
+- **El ratio real ya incluye el pago que se aplicó ese día.** La proyección supone el pago normal
+  (~55 MXN). El 28/03 se pagó ~56 MXN y los promedios quedaron cerca: 2.04 proyectado contra 2.12
+  real. El 12/03 ya se pagaban ~93 MXN y ninguna de las 40 alertas saturó (2.53 contra 1.17): el
+  resumen de ese día cuenta 38 falsos positivos, pero no se puede leer como error del motor ni como
+  efecto de la alerta, porque no sabemos qué habría pasado sin ese pago. El resumen todavía no
+  muestra el pago real.
 - **La verificación compara texto**: no entiende sinónimos de números ("setenta y nueve"). Con más
   tiempo mediríamos la tasa de rechazo con la tabla `alucinaciones` y ajustaríamos el prompt.
 - **La verificación es global por grupo, no por bloque.** Las cifras permitidas son las de todas
@@ -335,6 +358,10 @@ Corridas del 14/12/2026 con `gemini-3-flash-preview` y el grupo de Telegram real
 - `pip-audit`: `No known vulnerabilities found`.
 - `repetir --desde 2024-03-12T17 --hasta 2024-03-12T22`: salida 0, 40 bloques (14 aperturas,
   3 escalamientos, 23 subidas) en 3 mensajes, más el resumen del 12/03.
+
+El 15/12/2026 se repitió con la demo actual, `--desde 2024-03-28T17 --hasta 2024-03-28T22`: 31 bloques
+(14 aperturas, 16 escalamientos, 1 subida) en 3 mensajes más el resumen, todos con origen `llm`. La
+tabla siguiente es de las corridas del 12/03:
 
 | Mensaje | Bloques | 1.ª corrida (un bloque por zona) | 2.ª corrida (mensaje por nivel) |
 |---|---|---|---|

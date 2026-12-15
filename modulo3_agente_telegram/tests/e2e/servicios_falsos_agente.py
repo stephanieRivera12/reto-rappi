@@ -27,7 +27,7 @@ ERROR_NO_DISPONIBLE = {"error": {"code": 503, "message": "The model is overloade
 ACCION_SIN_PAGO_NUEVO = "mantener"
 # Campos de un bloque de alerta que el prompt exige escribir; `pago_a` solo si la acción lo nombra.
 CAMPOS_ALERTA = ("zona", "nivel", "pago_de", "hora_limite", "intensidad_lluvia")
-CAMPOS_TOTALES = ("alertas", "falsos_positivos", "saturaron")
+CAMPOS_TOTALES = ("alertas", "aciertos", "falsos_positivos", "en_seguimiento", "saturaron")
 # Bloques sin cifras que llevan el texto por encima del límite de 4096 caracteres de Telegram.
 BLOQUE_DE_RELLENO = "Sigue lloviendo en la ciudad, revisa el pago de la zona. " * 30
 BLOQUES_DE_RELLENO = 3

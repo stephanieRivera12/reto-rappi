@@ -1,5 +1,7 @@
 from datetime import date, datetime
 
+import pytest
+
 from agente_telegram.dominio.impacto import impacto_del_dia
 from agente_telegram.dominio.tipos import AlertaDelDia, RealDeHora
 from motor_alertas.dominio.tipos import MmPorHora, NivelRiesgo, NombreZona, Ratio
@@ -9,8 +11,8 @@ FECHA = date(2026, 3, 12)
 ZONA = NombreZona("Santiago")
 
 
-def alerta(hora: int, zona=ZONA) -> AlertaDelDia:
-    return AlertaDelDia(zona, datetime(2026, 3, 12, hora), NivelRiesgo.ALTO, MmPorHora(7.2), Ratio(1.9))
+def alerta(hora: int, zona=ZONA, nivel=NivelRiesgo.ALTO) -> AlertaDelDia:
+    return AlertaDelDia(zona, datetime(2026, 3, 12, hora), nivel, MmPorHora(7.2), Ratio(1.9))
 
 
 def real(mm: float, ratio: float | None) -> RealDeHora:
@@ -25,6 +27,25 @@ def test_impacto_repeticion_saturo_y_no_saturo():
     assert [i.saturo for i in dia.impactos] == [True, False]
     assert [i.falso_positivo for i in dia.impactos] == [False, True]  # se alertó y no pasó el corte
     assert dia.fecha == FECHA
+
+
+@pytest.mark.parametrize(
+    ("nivel", "ratio_real", "acierto", "falso_positivo"),
+    [
+        (NivelRiesgo.BAJO, 1.2, True, False),  # predijo que no saturaría y no saturó
+        (NivelRiesgo.BAJO, 2.1, False, False),
+        (NivelRiesgo.MEDIO, 1.2, None, False),  # seguimiento: no pide cambiar el pago
+        (NivelRiesgo.MEDIO, 2.1, None, False),
+        (NivelRiesgo.ALTO, 1.2, False, True),
+        (NivelRiesgo.ALTO, 2.1, True, False),
+        (NivelRiesgo.CRITICO, 1.2, False, True),
+        (NivelRiesgo.CRITICO, 2.1, True, False),
+    ],
+)
+def test_impacto_repeticion_juzga_cada_alerta_segun_su_nivel(nivel, ratio_real, acierto, falso_positivo):
+    a = alerta(19, nivel=nivel)
+    dia = impacto_del_dia(FECHA, (a,), {(ZONA, a.hora): real(5.0, ratio_real)}, CORTE)
+    assert (dia.impactos[0].acierto, dia.impactos[0].falso_positivo) == (acierto, falso_positivo)
 
 
 def test_impacto_repeticion_falso_positivo_lo_decide_el_ratio_no_la_lluvia():

@@ -142,6 +142,7 @@ class ImpactoAlerta:
     real: RealDeHora | None
     saturo: bool | None
     falso_positivo: bool | None
+    acierto: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

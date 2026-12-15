@@ -87,6 +87,7 @@ def impacto(
     real_ratio: float | None = 2.1,
     saturo: bool | None = True,
     falso_positivo: bool | None = False,
+    acierto: bool | None = True,
 ) -> ImpactoAlerta:
     return ImpactoAlerta(
         alerta=AlertaDelDia(
@@ -99,6 +100,7 @@ def impacto(
         real=RealDeHora(MmPorHora(real_mm), None if real_ratio is None else Ratio(real_ratio)),
         saturo=saturo,
         falso_positivo=falso_positivo,
+        acierto=acierto,
     )
 
 

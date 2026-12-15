@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from agente_telegram.dominio.tipos import AlertaDelDia, ImpactoAlerta, ImpactoDia, RealDeHora
-from motor_alertas.dominio.tipos import NombreZona, Ratio
+from motor_alertas.dominio.tipos import NivelRiesgo, NombreZona, Ratio
 
 
 def impacto_del_dia(
@@ -23,8 +23,9 @@ def impacto_del_dia(
 
 @dataclass(frozen=True, slots=True)
 class _Juez:
-    """Spec §6.9: con ratio real (repetición), falso positivo = se alertó y el ratio no pasó el corte;
-    sin él (vivo), = no llovió."""
+    """Spec §6.9: con ratio real (repetición), cada alerta se juzga por lo que predijo su nivel: ALTO y
+    CRITICO, que satura; BAJO, que no. MEDIO es seguimiento: ni acierto ni falso positivo.
+    Sin ratio real (vivo), falso positivo = no llovió."""
 
     corte: Ratio
     con_ratio_real: bool
@@ -33,9 +34,15 @@ class _Juez:
         if real is None:
             return ImpactoAlerta(alerta, None, None, None)
         saturo = None if real.ratio is None else real.ratio >= self.corte
-        return ImpactoAlerta(alerta, real, saturo, self._falso_positivo(real, saturo))
+        return ImpactoAlerta(alerta, real, saturo, self._falso_positivo(alerta, real, saturo), _acierto(alerta, saturo))
 
-    def _falso_positivo(self, real: RealDeHora, saturo: bool | None) -> bool | None:
+    def _falso_positivo(self, alerta: AlertaDelDia, real: RealDeHora, saturo: bool | None) -> bool | None:
         if not self.con_ratio_real:
             return real.mm == 0
-        return None if saturo is None else not saturo
+        return None if saturo is None else alerta.nivel.sube_pago and not saturo
+
+
+def _acierto(alerta: AlertaDelDia, saturo: bool | None) -> bool | None:
+    if saturo is None or alerta.nivel is NivelRiesgo.MEDIO:
+        return None
+    return saturo == alerta.nivel.sube_pago

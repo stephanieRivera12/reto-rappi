@@ -227,12 +227,38 @@ def test_nivel_intensidad_y_tormenta_inventados_se_reportan():
     assert set(resultado.inventadas) == {"CRÍTICO", "tormenta", "fuerte"}
 
 
-def test_palabras_inventadas_sin_distinguir_mayusculas_ni_acentos():
-    texto = TEXTO_LIGERA_ALTO + ". Podría pasar a critico, Tormenta Moderada."
+def test_intensidad_y_tormenta_inventadas_sin_distinguir_mayusculas_ni_acentos():
+    texto = TEXTO_LIGERA_ALTO + ". Podría venir Tormenta Moderáda."
 
     resultado = verificar(TextoMensaje(texto), _cifras_ligera_alto())
 
-    assert set(resultado.inventadas) == {"CRÍTICO", "tormenta", "moderada"}
+    assert set(resultado.inventadas) == {"tormenta", "moderada"}
+
+
+def test_nivel_inventado_sin_acento_se_reporta():
+    texto = TEXTO_LIGERA_ALTO + ". Podría pasar a CRITICO."
+
+    assert verificar(TextoMensaje(texto), _cifras_ligera_alto()).inventadas == ("CRÍTICO",)
+
+
+def test_niveles_en_minuscula_son_palabras_comunes():
+    texto = TEXTO_LIGERA_ALTO + ". Conduce con cuidado bajo la lluvia, en medio de un alto tráfico; es crítico."
+
+    assert verificar(TextoMensaje(texto), _cifras_ligera_alto()).valido
+
+
+def test_resumen_permite_las_bandas_de_sus_alertas():
+    dia = impacto_dia(impacto(mm=9.0, real_mm=1.0))
+    texto = plantilla_resumen(dia) + "\nSe pronosticó lluvia fuerte con tormenta y cayó lluvia ligera."
+
+    assert verificar(TextoMensaje(texto), cifras_resumen(dia)).valido
+
+
+def test_resumen_reporta_una_banda_que_no_tuvo_ninguna_alerta():
+    dia = impacto_dia(impacto(mm=9.0, real_mm=8.0))
+    texto = plantilla_resumen(dia) + "\nFue una lluvia moderada."
+
+    assert verificar(TextoMensaje(texto), cifras_resumen(dia)).inventadas == ("moderada",)
 
 
 def test_palabra_dentro_de_otra_no_es_inventada():

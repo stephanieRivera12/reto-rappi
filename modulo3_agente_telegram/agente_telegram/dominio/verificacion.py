@@ -26,7 +26,8 @@ SIGNO_PESOS = "$"
 # Reemplaza una cifra de palabra más larga para que no satisfaga a la que contiene ("Mitras Centro" a "Centro").
 MASCARA = "\x00"
 # Palabras que el LLM no puede inventar (spec §6.6 y §6.12): solo valen las que traen las cifras.
-PALABRAS_DE_NIVEL = tuple(ETIQUETA_NIVEL.values())
+# Los niveles solo cuentan en mayúsculas, como los imprime el sistema: "bajo la lluvia" es español común.
+PALABRAS_DE_NIVEL = frozenset(ETIQUETA_NIVEL.values())
 PALABRAS_DE_INTENSIDAD = tuple(banda.value for banda in BandaLluvia)
 PALABRA_TORMENTA = "tormenta"
 INTENSIDAD_DE_TORMENTA = BandaLluvia.FUERTE.value
@@ -138,9 +139,12 @@ def _prohibidas(palabras: frozenset[str]) -> tuple[str, ...]:
     """Niveles, intensidades y "tormenta" que ninguna cifra de la solicitud respalda."""
     permitidas = {_clave(p) for p in palabras}
     tormenta = () if INTENSIDAD_DE_TORMENTA in permitidas else (PALABRA_TORMENTA,)
-    vocabulario = (*PALABRAS_DE_NIVEL, *PALABRAS_DE_INTENSIDAD, *tormenta)
+    vocabulario = (*sorted(PALABRAS_DE_NIVEL), *PALABRAS_DE_INTENSIDAD, *tormenta)
     return tuple(p for p in vocabulario if _clave(p) not in permitidas)
 
 
 def _nombra(normalizado: str, palabra: str) -> bool:
+    """Niveles con mayúsculas exactas; intensidades y "tormenta" sin mayúsculas ni acentos."""
+    if palabra in PALABRAS_DE_NIVEL:
+        return _patron_palabra(palabra).search(normalizado) is not None
     return _patron_palabra(_clave(palabra)).search(_clave(normalizado)) is not None

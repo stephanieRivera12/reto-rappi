@@ -17,8 +17,9 @@ from agente_telegram.dominio.formato import (
     total_falsos_positivos,
     total_saturaron,
 )
+from agente_telegram.dominio.intensidad import banda_de
 from agente_telegram.dominio.tipos import Cifra, ContextoGrupo, ImpactoAlerta, ImpactoDia
-from motor_alertas.dominio.tipos import Aviso, GrupoAvisos
+from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, MmPorHora
 
 
 def _obligatoria(etiqueta: str, texto: str) -> Cifra:
@@ -82,11 +83,19 @@ def _cifras_alerta_dia(impacto: ImpactoAlerta, con_ratio_real: bool) -> Iterable
     yield _obligatoria("hora", hora(alerta.hora))
     yield _opcional("nivel", ETIQUETA_NIVEL[alerta.nivel])
     yield _obligatoria("lluvia_pronosticada", mm(alerta.mm))
+    yield from _banda("intensidad_pronosticada", alerta.mm)
     if real is not None:
         yield _obligatoria("lluvia_real", mm(real.mm))
+        yield from _banda("intensidad_real", real.mm)
     if con_ratio_real and real is not None and real.ratio is not None:
         yield _obligatoria("ratio_proyectado", ratio(alerta.ratio))
         yield _obligatoria("ratio_real", ratio(real.ratio))
+
+
+def _banda(etiqueta: str, valor: MmPorHora) -> Iterable[Cifra]:
+    """La banda de unos mm/h, si llueve: el LLM puede nombrarla aunque el JSON solo traiga los mm."""
+    if (banda := banda_de(valor)) is not None:
+        yield _opcional(etiqueta, banda.value)
 
 
 def _cifras_totales(impacto: ImpactoDia) -> Iterable[Cifra]:

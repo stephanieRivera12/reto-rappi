@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Motor de alertas · Reglas y fórmulas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5fb;color:#1f2340;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+main{max-width:960px;margin:24px auto;background:#fff;border:1px solid #e9eaf3;border-radius:18px;padding:28px 32px}
+h1{margin:0;font-size:25px;letter-spacing:-.02em}h2{font-size:16px;margin:22px 0 8px}p{margin:0 0 8px}
+.sub{color:#71758f}.concl{font-size:15.5px;font-weight:600;margin:12px 0}
+.caso{background:#efebff;border-radius:12px;padding:10px 16px}.caso b{color:#4f34b8}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:#71758f;font-size:12px;padding:6px 8px;border-bottom:1px solid #e3e6f0}
+td{padding:9px 8px;border-bottom:1px solid #eef0f6;vertical-align:top}td small{display:block;color:#71758f;font-size:12.5px}
+.f{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}.r{font-weight:800;color:#4f34b8;white-space:nowrap}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:26px}ul{margin:0;padding-left:18px}li{margin-bottom:6px}
+.msg{background:#f7f8fc;border:1px solid #e9eaf3;border-radius:12px;padding:12px 16px}.msg div{margin-bottom:3px}
+.nota{color:#71758f;font-size:12.5px;margin-top:14px}
+@media screen and (max-width:700px){main{margin:0;border-radius:0;padding:20px 16px}.dos{grid-template-columns:1fr}.pasos tr{display:block;padding:8px 0;border-bottom:1px solid #e3e6f0}.pasos td{display:block;border:0;padding:3px 0}.pasos th{display:none}}
+@page{size:A4;margin:10mm}
+@media print{body{background:#fff;font-size:11px;line-height:1.38}main{margin:0;border:0;padding:0;max-width:none}h1{font-size:19px}h2{font-size:13.5px;margin:12px 0 5px}.concl{font-size:13px;margin:8px 0}td{padding:5px 6px}.f,td small,.nota{font-size:10.5px}.caso,.msg{padding:8px 12px}li{margin-bottom:3px}.caso,.msg{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body><main>
+<h1>Motor de alertas: reglas y fórmulas</h1><div class="sub">Módulo 2 · Monterrey · calibrado con marzo de 2024</div>
+<p class="concl">El motor no usa un límite fijo de lluvia. Calcula cuánto se va a cargar cada zona en la próxima hora y cuánto hay que pagar para evitarlo.</p>
+<div class="caso"><b>Ejemplo.</b> Santiago, 17 h, con 7.2 mm/h de lluvia esperada.</div>
+
+<h2>Las fórmulas, paso a paso</h2>
+<table class="pasos"><tr><th>Paso</th><th>Fórmula</th><th>Ejemplo</th></tr>
+<tr><td><b>1. Ratio proyectado</b><small>Pedidos por repartidor que esperamos con esa lluvia.</small></td><td class="f">ratio sin lluvia + (aumento por mm/h × lluvia)</td><td class="f">0.76 + (0.2296 × 7.2)<br><span class="r">= 2.41</span></td></tr>
+<tr><td><b>2. Ratio objetivo</b><small>Se apunta más abajo de 1.8 porque la proyección puede quedarse corta.</small></td><td class="f">1.8 ÷ (1 + margen)</td><td class="f">1.8 ÷ 1.188<br><span class="r">= 1.51</span></td></tr>
+<tr><td><b>3. Repartidores que faltan</b><small>Cuántos más hacen falta para bajar al objetivo.</small></td><td class="f">ratio proyectado ÷ ratio objetivo − 1</td><td class="f">2.413 ÷ 1.515 − 1<br><span class="r">= 59.3% más</span></td></tr>
+<tr><td><b>4. Pago recomendado</b><small>Se busca entre los pagos que vimos en marzo: 54.5 MXN (normal), 72.6 (+55.1% de repartidores) y 85.7 (+103.9%).</small></td><td class="f">pago de abajo + avance entre los dos niveles × diferencia de pago</td><td class="f">72.6 + (59.3 − 55.1) ÷ (103.9 − 55.1) × (85.7 − 72.6)<br><span class="r">= 73.7 → 74 MXN</span></td></tr>
+</table>
+
+<div class="dos"><div><h2>Nivel de riesgo</h2>
+<table><tr><th>Nivel</th><th>Cuándo</th><th>Acción</th></tr>
+<tr><td><b>Bajo</b></td><td>Ratio menor a 1.51</td><td>Vigilar</td></tr>
+<tr><td><b>Medio</b></td><td>De 1.51 a menos de 1.8</td><td>Vigilar</td></tr>
+<tr><td><b>Alto</b></td><td>1.8 o más</td><td>Subir el pago</td></tr>
+<tr><td><b>Crítico</b></td><td>El pago necesario pasa de 97 MXN</td><td>Pagar el tope: 97 MXN</td></tr></table></div>
+<div><h2>El mensaje que resulta</h2><div class="msg"><div><b>Zona:</b> Santiago</div><div><b>Precipitación esperada:</b> 7.2 mm/hr en la próxima hora</div><div><b>Riesgo:</b> ALTO (ratio proyectado ~2.4)</div><div><b>Acción:</b> subir earnings de 55 a 74 MXN en los próximos 30 min</div><div><b>Zonas secundarias:</b> Carretera Nacional</div></div></div></div>
+
+<h2>Por qué estas reglas</h2>
+<ul><li><b>El umbral cambia por zona y hora.</b> A las 17 h, Santiago llega a nivel alto con 4.5 mm/h y Centro con 18.7. Con la misma lluvia del ejemplo, Centro queda en 1.18: riesgo bajo.</li>
+<li><b>Se avisa con 1 hora.</b> El recargo suma 55% de repartidores en la misma hora, y el pago extra solo 12% en la siguiente. Pagar 3 horas antes no deja repartidores guardados.</li>
+<li><b>El margen es de 18.8%.</b> En 8 de cada 10 horas de alerta, el ratio real no superó al proyectado por más que eso.</li>
+<li><b>El tope es 97 MXN.</b> Es el pago más alto de marzo. Por encima no hay datos.</li>
+<li><b>No se repite la alerta.</b> Hay una sola alerta abierta por zona. Solo se avisa si abre, sube de nivel, el pago sube 5 MXN o más, o termina un riesgo alto o crítico.</li></ul>
+<p class="nota"><b>Evidencia.</b> Cuando el motor proyectó 1.8 o más, la zona se saturó en el 93% de los casos. <b>Límite.</b> Son 155 zona-horas de 7 días de lluvia, los mismos datos con los que se calibró.</p>
+</main></body></html>

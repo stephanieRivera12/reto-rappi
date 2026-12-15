@@ -106,7 +106,8 @@ uv run pytest -m red          # Open-Meteo real
 
 En `docs/`:
 
-- [`motor_decision.md`](docs/motor_decision.md): reglas del motor y forma del mensaje.
+- [`motor_decision.html`](docs/motor_decision.html): reglas y fórmulas en una página, con un ejemplo.
+- [`motor_decision.md`](docs/motor_decision.md): reglas del motor y forma del mensaje, en detalle.
 - [Arquitectura](docs/modelo-alertas-puertos-adaptadores-y-outbox-light.svg): puertos, adaptadores y outbox.
 - [Secuencia](docs/modelo-secuencia.svg): arranque, revisión y despacho de avisos.
 - [Modelo de datos](docs/modelo-de-datos-del-motor-de-alertas-sqlite-6-tablas-light.svg): las 6 tablas de SQLite (fuente: `modelo-datos.archify.json`). La migración 002 añade `reservas_envio`, con la que cada proceso reserva los avisos que va a enviar; la 003 amplía `alertas.nivel` a BAJO, MEDIO, ALTO y CRITICO (una base vieja se migra sola al arrancar).

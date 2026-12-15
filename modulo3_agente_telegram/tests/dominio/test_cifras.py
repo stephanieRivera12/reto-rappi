@@ -1,5 +1,3 @@
-import re
-
 import pytest
 from fabrica_avisos_agente import (
     SIN_CONTEXTO,
@@ -12,7 +10,7 @@ from fabrica_avisos_agente import (
 
 from agente_telegram.dominio.cifras import cifras_accion, cifras_esperadas, cifras_resumen
 from agente_telegram.dominio.datos_llm import datos_alerta, datos_resumen
-from agente_telegram.dominio.plantilla import plantilla_resumen
+from agente_telegram.dominio.plantilla import balance_respaldo
 from agente_telegram.dominio.tipos import TextoMensaje
 from agente_telegram.dominio.verificacion import verificar
 from motor_alertas.dominio.tipos import Modo, NivelRiesgo, TipoAviso
@@ -72,12 +70,16 @@ def test_cifras_critico_usa_etiqueta_con_acento():
     assert "CRÍTICO" in _textos(cifras, True)
 
 
-def test_cifras_resumen_incluye_fecha_hora_totales_y_valores():
-    dia = impacto_dia(impacto())
+def test_cifras_resumen_son_opcionales_y_cubren_lo_que_recibe_el_llm():
+    """El LLM solo escribe el balance: puede nombrar cualquier cifra del día y ninguna es obligatoria."""
+    dia = impacto_dia(impacto(zona="MTY_La_Fe"))
 
     cifras = cifras_resumen(dia)
 
-    assert {"12/03", "Santiago", "19:00", "1.9", "2.1", "7.2", "6.8", "1", "0"} <= _textos(cifras, True)
+    assert _textos(cifras, True) == set()
+    assert {"12/03", "1", "0", "19:00", "1.90", "2.10", "7.2", "6.8", "La Fe", "1.9", "2.1"} <= _textos(
+        cifras, False
+    )
 
 
 def test_datos_alerta_igual_al_json_del_spec():
@@ -146,28 +148,34 @@ def test_datos_alerta_no_incluye_corte_ni_ids():
     assert set(datos["bloques"][0]) <= claves_permitidas
 
 
-def test_datos_resumen_repeticion_igual_al_json_del_spec():
+def test_datos_resumen_repeticion_trae_totales_promedios_por_hora_y_desviaciones():
     dia = impacto_dia(
         impacto(),
-        impacto(zona="Cumbres", saturo=True),
-        impacto(zona="Centro", saturo=False),
+        impacto(zona="MTY_La_Fe", hora_h=20, ratio=3.0, real_ratio=1.0, saturo=False, falso_positivo=True),
     )
 
     datos = datos_resumen(dia, Modo.REPETICION)
 
-    assert datos["tipo"] == "resumen"
-    assert datos["fecha"] == "12/03"
-    assert datos["modo"] == "repeticion"
-    assert datos["alertas"][0] == {
-        "zona": "Santiago", "hora": "19:00", "nivel": "ALTO",
-        "ratio_proyectado": "1.9", "ratio_real": "2.1",
-        "lluvia_pronosticada": "7.2", "lluvia_real": "6.8",
-        "saturo": True, "falso_positivo": False,
+    assert datos == {
+        "tipo": "resumen",
+        "fecha": "12/03",
+        "modo": "repeticion",
+        "totales": {"alertas": "2", "saturaron": "1", "falsos_positivos": "1"},
+        "promedio": {"ratio_proyectado": "2.45", "ratio_real": "1.55"},
+        "por_hora": [
+            {"hora": "19:00", "ratio_proyectado": "1.90", "ratio_real": "2.10",
+             "lluvia_pronosticada": "7.2", "lluvia_real": "6.8"},
+            {"hora": "20:00", "ratio_proyectado": "3.00", "ratio_real": "1.00",
+             "lluvia_pronosticada": "7.2", "lluvia_real": "6.8"},
+        ],
+        "desviaciones": [
+            {"zona": "La Fe", "hora": "20:00", "ratio_proyectado": "3.0", "ratio_real": "1.0"},
+            {"zona": "Santiago", "hora": "19:00", "ratio_proyectado": "1.9", "ratio_real": "2.1"},
+        ],
     }
-    assert datos["totales"] == {"alertas": "3", "saturaron": "2", "falsos_positivos": "0"}
 
 
-def test_datos_resumen_vivo_pone_null_en_ratio_real():
+def test_datos_resumen_vivo_pone_null_en_lo_que_depende_del_ratio_real():
     dia = impacto_dia(
         impacto(real_ratio=None, saturo=None, falso_positivo=True),
         con_ratio_real=False,
@@ -175,18 +183,10 @@ def test_datos_resumen_vivo_pone_null_en_ratio_real():
 
     datos = datos_resumen(dia, Modo.VIVO)
 
-    alerta = datos["alertas"][0]
-    assert alerta["ratio_real"] is None
-    assert alerta["saturo"] is None
     assert datos["totales"] == {"alertas": "1", "saturaron": None, "falsos_positivos": "1"}
-
-
-
-
-def _aparece(texto: str, en: str) -> bool:
-    """Coincidencia de token completo: un número no cuenta dentro de otro número o fecha."""
-    patron = rf"(?<![\w.,/:]){re.escape(texto)}(?![\w/:]|[.,]\d)"
-    return re.search(patron, en) is not None
+    assert datos["promedio"]["ratio_real"] is None
+    assert datos["por_hora"][0]["ratio_real"] is None
+    assert datos["desviaciones"] == []
 
 
 def test_cifras_cierra_solo_pide_lo_que_el_renglon_imprime():
@@ -206,22 +206,23 @@ def _dias():
 
 
 @pytest.mark.parametrize("nombre", list(_dias()))
-def test_cada_cifra_obligatoria_del_resumen_aparece_en_su_texto(nombre):
+def test_el_balance_de_respaldo_pasa_la_verificacion(nombre):
     dia = _dias()[nombre]
-    texto = plantilla_resumen(dia)
 
-    faltan = [c for c in cifras_resumen(dia) if c.obligatoria and not _aparece(c.texto, texto)]
-
-    assert faltan == []
+    assert verificar(TextoMensaje(balance_respaldo(dia)), cifras_resumen(dia)).valido
 
 
-def test_cifras_resumen_sin_alertas_solo_pide_la_fecha():
-    assert _textos(cifras_resumen(impacto_dia()), True) == {"12/03"}
+def test_un_balance_con_una_cifra_inventada_no_pasa():
+    dia = _dias()["repeticion"]
+
+    resultado = verificar(TextoMensaje("Saturaron 99 de 2 alertas."), cifras_resumen(dia))
+
+    assert resultado.inventadas == ("99",)
 
 
 def test_resumen_sin_alertas_admite_el_cero_de_los_totales_que_recibe_el_llm():
-    """El JSON del día vacío trae los totales en "0"; el prompt pide decir cuántas alertas hubo."""
-    resultado = verificar(TextoMensaje("📊 12/03 · 0 alertas"), cifras_resumen(impacto_dia()))
+    """El JSON del día vacío trae los totales en "0": el balance puede decir "0 alertas"."""
+    resultado = verificar(TextoMensaje("12/03 · 0 alertas"), cifras_resumen(impacto_dia()))
 
     assert resultado.valido
 
@@ -238,6 +239,4 @@ def test_datos_resumen_con_ratio_real_decide_los_nulls_y_el_modo_solo_etiqueta()
     datos = datos_resumen(dia, Modo.REPETICION)
 
     assert datos["modo"] == "repeticion"
-    assert datos["alertas"][0]["ratio_real"] is None
-    assert datos["alertas"][0]["saturo"] is None
     assert datos["totales"]["saturaron"] is None

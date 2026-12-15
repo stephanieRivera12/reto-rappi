@@ -46,10 +46,9 @@ RETROALIMENTACION_PROMPT = "prompt_feedback"
 RAZON_DE_BLOQUEO = "block_reason"
 SIN_CANDIDATOS = "sin candidatos"
 TEMPERATURA = 0.2
+# El LLM escribe solo un bloque corto en los dos tipos: la acción de la alerta o el balance del resumen.
 MAX_TOKENS_SALIDA_ALERTA = 1024
-# El resumen lleva una línea por alerta: la plantilla de la demo del 12/03 (40 alertas) mide ~3,400
-# caracteres (~1,200 tokens); 4096 deja margen para el doble de alertas, muy por debajo del tope de Flash.
-MAX_TOKENS_SALIDA_RESUMEN = 4096
+MAX_TOKENS_SALIDA_RESUMEN = 1024
 MAX_TOKENS_SALIDA = {
     TipoSolicitud.ALERTA: MAX_TOKENS_SALIDA_ALERTA,
     TipoSolicitud.RESUMEN: MAX_TOKENS_SALIDA_RESUMEN,

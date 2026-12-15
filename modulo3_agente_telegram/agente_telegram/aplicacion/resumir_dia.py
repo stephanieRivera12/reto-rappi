@@ -7,7 +7,7 @@ from agente_telegram.aplicacion.notificador_agente import NotificadorAgente
 from agente_telegram.dominio.cifras import cifras_resumen
 from agente_telegram.dominio.datos_llm import datos_resumen
 from agente_telegram.dominio.impacto import impacto_del_dia
-from agente_telegram.dominio.plantilla import plantilla_resumen
+from agente_telegram.dominio.plantilla import balance_respaldo, mensaje_resumen
 from agente_telegram.dominio.tipos import (
     EnvioCanal,
     EventoAgente,
@@ -92,12 +92,14 @@ class ResumirDia:
         return impacto_del_dia(fecha, alertas, reales, corte)
 
     def _redactar(self, impacto: ImpactoDia) -> tuple[TextoMensaje, OrigenTexto]:
+        """El LLM escribe el balance; el código arma alrededor los totales y el detalle por hora."""
         solicitud = SolicitudRedaccion(
             TipoSolicitud.RESUMEN, datos_resumen(impacto, self._d.modo), cifras_resumen(impacto)
         )
         zonas: tuple[NombreZona, ...] = tuple(dict.fromkeys(i.alerta.zona for i in impacto.impactos))
-        respaldo = RespaldoRedaccion(plantilla_resumen(impacto), self._d.reloj.ahora(), zonas)
-        return self._d.notificador.redactar_verificado(solicitud, respaldo)
+        respaldo = RespaldoRedaccion(TextoMensaje(balance_respaldo(impacto)), self._d.reloj.ahora(), zonas)
+        balance, origen = self._d.notificador.redactar_verificado(solicitud, respaldo)
+        return mensaje_resumen(impacto, balance), origen
 
     def _envio(self, fecha: date, origen: OrigenTexto, id_mensaje: IdMensajeCanal) -> EnvioCanal:
         return EnvioCanal(

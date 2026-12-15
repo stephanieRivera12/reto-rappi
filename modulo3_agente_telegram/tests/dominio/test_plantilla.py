@@ -11,7 +11,13 @@ from fabrica_avisos_agente import (
 )
 
 from agente_telegram.dominio.intensidad import banda_de
-from agente_telegram.dominio.plantilla import accion_respaldo, plantilla, plantilla_resumen
+from agente_telegram.dominio.plantilla import (
+    accion_respaldo,
+    balance_respaldo,
+    mensaje_resumen,
+    plantilla,
+    plantilla_resumen,
+)
 from agente_telegram.dominio.tipos import BandaLluvia
 from motor_alertas.dominio.tipos import MmPorHora, NivelRiesgo, TipoAviso
 
@@ -137,35 +143,100 @@ def test_accion_de_respaldo_tiene_a_lo_mas_tres_puntos():
     ]
 
 
-def test_plantilla_resumen_repeticion():
-    dia = impacto_dia(
+def _dia_repeticion():
+    return impacto_dia(
         impacto(),
         impacto(zona="Cumbres", hora_h=20, mm=5.0, ratio=1.8, real_mm=4.0, real_ratio=1.5, saturo=False),
-        impacto(zona="Centro", hora_h=21),
+        impacto(zona="MTY_La_Fe", hora_h=21),
     )
 
-    assert plantilla_resumen(dia).splitlines() == [
-        "📊 Resumen 12/03 · 3 alertas",
-        "Santiago 19:00 · ratio 1.9 → real 2.1 · lluvia 7.2 → 6.8 mm/h",
-        "Cumbres 20:00 · ratio 1.8 → real 1.5 · lluvia 5.0 → 4.0 mm/h",
-        "Centro 21:00 · ratio 1.9 → real 2.1 · lluvia 7.2 → 6.8 mm/h",
-        "Saturaron 2 de 3 · falsos positivos 0",
+
+def test_mensaje_resumen_repeticion_pone_el_balance_tras_los_totales_y_agrupa_por_hora():
+    assert mensaje_resumen(_dia_repeticion(), "Balance del LLM.").splitlines() == [
+        "📊 RESUMEN DIARIO | MONTERREY",
+        "12/03 · 3 alertas · 2 saturaciones · 0 falsos positivos",
+        "",
+        "🔎 BALANCE DEL DÍA",
+        "Balance del LLM.",
+        "",
+        "📈 PROYECTADO VS. REAL",
+        "```",
+        "Hora   Ratio proy.  Ratio real",
+        "19:00  1.90         2.10",
+        "20:00  1.80         1.50",
+        "21:00  1.90         2.10",
+        "------------------------------",
+        "Prom.  1.87         1.90",
+        "```",
+        "Promedios calculados sobre las alertas de cada horario.",
+        "",
+        "🌧️ LLUVIA PROYECTADA VS. REAL",
+        "19:00 · 7.2 → 6.8 mm/h",
+        "20:00 · 5.0 → 4.0 mm/h",
+        "21:00 · 7.2 → 6.8 mm/h",
+        "",
+        "⚠️ PRINCIPALES DESVIACIONES",
+        "• Cumbres 20:00: ratio 1.8 proyectado vs. 1.5 real",
+        "• Santiago 19:00: 1.9 vs. 2.1",
+        "• La Fe 21:00: 1.9 vs. 2.1",
     ]
 
 
-def test_plantilla_resumen_vivo_marca_falso_positivo():
+def test_mensaje_resumen_en_vivo_solo_compara_la_lluvia():
     dia = impacto_dia(
         impacto(real_mm=0.0, real_ratio=None, saturo=None, falso_positivo=True),
-        impacto(zona="Cumbres", real_ratio=None, saturo=None),
-        impacto(zona="Centro", real_ratio=None, saturo=None),
+        impacto(zona="Cumbres", hora_h=20, real_ratio=None, saturo=None),
         con_ratio_real=False,
     )
 
-    lineas = plantilla_resumen(dia).splitlines()
-    assert lineas[1] == "Santiago 19:00 · lluvia 7.2 → 0.0 mm/h · falso positivo"
-    assert lineas[2] == "Cumbres 19:00 · lluvia 7.2 → 6.8 mm/h"
-    assert lineas[-1] == "Falsos positivos 1 de 3 · sin pedidos reales en vivo"
+    assert mensaje_resumen(dia, "Balance.").splitlines() == [
+        "📊 RESUMEN DIARIO | MONTERREY",
+        "12/03 · 2 alertas · 1 falso positivo",
+        "Sin pedidos reales en vivo: solo se compara la lluvia.",
+        "",
+        "🔎 BALANCE DEL DÍA",
+        "Balance.",
+        "",
+        "🌧️ LLUVIA PROYECTADA VS. REAL",
+        "19:00 · 7.2 → 0.0 mm/h",
+        "20:00 · 7.2 → 6.8 mm/h",
+    ]
+
+
+def test_mensaje_resumen_quita_las_marcas_de_bloque_que_escriba_el_llm():
+    texto = mensaje_resumen(impacto_dia(), "```\nSin alertas hoy.\n```")
+
+    assert texto.splitlines()[-1] == "Sin alertas hoy."
+    assert texto.count("```") == 0
+
+
+def test_plantilla_resumen_usa_el_balance_de_respaldo():
+    lineas = plantilla_resumen(_dia_repeticion()).splitlines()
+
+    assert lineas[4:6] == [
+        "2 de 3 alertas saturaron; 0 fueron falsos positivos.",
+        "Ratio promedio: 1.87 proyectado vs. 1.90 real.",
+    ]
+
+
+def test_balance_de_respaldo_en_vivo_habla_de_la_lluvia():
+    dia = impacto_dia(impacto(real_mm=0.0, real_ratio=None, saturo=None, falso_positivo=True),
+                      con_ratio_real=False)
+
+    assert balance_respaldo(dia) == "1 de 1 alertas fueron falsos positivos: no llovió donde se pronosticó."
 
 
 def test_plantilla_resumen_sin_alertas():
-    assert plantilla_resumen(impacto_dia()) == "📊 Resumen 12/03 · sin alertas"
+    assert plantilla_resumen(impacto_dia()).splitlines() == [
+        "📊 RESUMEN DIARIO | MONTERREY",
+        "12/03 · sin alertas",
+        "",
+        "🔎 BALANCE DEL DÍA",
+        "No hubo alertas de lluvia.",
+    ]
+
+
+def test_balance_de_respaldo_sin_ratio_real_en_las_horas_alertadas_omite_el_promedio():
+    dia = impacto_dia(impacto(real_ratio=None, saturo=None, falso_positivo=None))
+
+    assert balance_respaldo(dia) == "0 de 1 alertas saturaron; 0 fueron falsos positivos."

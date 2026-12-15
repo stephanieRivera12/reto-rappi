@@ -294,11 +294,11 @@ def test_nivel_que_recibe_el_llm_en_un_cierre_no_es_inventado():
     assert verificar(TextoMensaje(texto), cifras_esperadas(g, SIN_CONTEXTO)).valido
 
 
-def test_nivel_de_cada_alerta_del_resumen_no_es_inventado():
+def test_el_balance_no_puede_nombrar_niveles_porque_el_resumen_no_los_envia():
     dia = impacto_dia(impacto(nivel=NivelRiesgo.CRITICO))
-    texto = plantilla_resumen(dia) + "\nLa alerta de Santiago fue CRÍTICO."
+    texto = TextoMensaje("La alerta de Santiago fue CRÍTICO.")
 
-    assert verificar(TextoMensaje(texto), cifras_resumen(dia)).valido
+    assert verificar(texto, cifras_resumen(dia)).inventadas == ("CRÍTICO",)
 
 
 def test_la_numeracion_de_una_lista_no_es_cifra():

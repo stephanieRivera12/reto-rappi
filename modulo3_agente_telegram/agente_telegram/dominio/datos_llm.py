@@ -2,11 +2,14 @@
 
 from collections.abc import Mapping
 
+from agente_telegram.dominio.agregado_dia import agregado_del_dia
+
 from agente_telegram.dominio.formato import (
     ETIQUETA_NIVEL,
     accion_de,
     cierra,
     fecha,
+    formato_opcional,
     hora,
     hora_limite,
     historico_de,
@@ -15,10 +18,11 @@ from agente_telegram.dominio.formato import (
     mxn,
     nombre_visible,
     ratio,
+    ratio_promedio,
     total_falsos_positivos,
     total_saturaron,
 )
-from agente_telegram.dominio.tipos import ContextoGrupo, ImpactoAlerta, ImpactoDia
+from agente_telegram.dominio.tipos import ContextoGrupo, Desviacion, HoraDelDia, ImpactoDia
 from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, Modo, NivelRiesgo
 
 Datos = Mapping[str, object]
@@ -84,31 +88,43 @@ def _historico(contexto: ContextoGrupo, aviso: Aviso) -> Datos | None:
 
 
 def datos_resumen(impacto: ImpactoDia, modo: Modo) -> Datos:
+    """Lo que el LLM necesita para el balance: totales, promedios por hora y las mayores desviaciones."""
     con_real = impacto.con_ratio_real  # única fuente de verdad; `modo` solo etiqueta
+    agregado = agregado_del_dia(impacto)
     return {
         "tipo": "resumen",
         "fecha": fecha(impacto.fecha),
         "modo": modo.value,
-        "alertas": [_alerta_dia(i, con_real) for i in impacto.impactos],
         "totales": {
             "alertas": str(len(impacto.impactos)),
             "saturaron": str(total_saturaron(impacto)) if con_real else None,
             "falsos_positivos": str(total_falsos_positivos(impacto)),
         },
+        "promedio": {
+            "ratio_proyectado": formato_opcional(agregado.promedio_proyectado, ratio_promedio),
+            "ratio_real": formato_opcional(agregado.promedio_real, ratio_promedio),
+        },
+        "por_hora": [_hora_del_dia(h) for h in agregado.por_hora],
+        "desviaciones": [_desviacion(d) for d in agregado.desviaciones],
     }
 
 
-def _alerta_dia(impacto: ImpactoAlerta, con_ratio_real: bool) -> Datos:
-    alerta, real = impacto.alerta, impacto.real
-    ratio_real = real.ratio if con_ratio_real and real is not None else None
+def _hora_del_dia(hora_del_dia: HoraDelDia) -> Datos:
     return {
-        "zona": alerta.zona,
-        "hora": hora(alerta.hora),
-        "nivel": ETIQUETA_NIVEL[alerta.nivel],
-        "ratio_proyectado": ratio(alerta.ratio),
-        "ratio_real": None if ratio_real is None else ratio(ratio_real),
-        "lluvia_pronosticada": mm(alerta.mm),
-        "lluvia_real": None if real is None else mm(real.mm),
-        "saturo": impacto.saturo if con_ratio_real else None,
-        "falso_positivo": impacto.falso_positivo,
+        "hora": hora(hora_del_dia.hora),
+        "ratio_proyectado": ratio_promedio(hora_del_dia.ratio_proyectado),
+        "ratio_real": formato_opcional(hora_del_dia.ratio_real, ratio_promedio),
+        "lluvia_pronosticada": mm(hora_del_dia.mm_pronosticada),
+        "lluvia_real": formato_opcional(hora_del_dia.mm_real, mm),
     }
+
+
+def _desviacion(desviacion: Desviacion) -> Datos:
+    alerta = desviacion.alerta
+    return {
+        "zona": nombre_visible(alerta.zona),
+        "hora": hora(alerta.hora),
+        "ratio_proyectado": ratio(alerta.ratio),
+        "ratio_real": ratio(desviacion.ratio_real),
+    }
+

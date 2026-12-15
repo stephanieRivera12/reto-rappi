@@ -19,6 +19,7 @@ from escenario_agente import (
     revisiones_con_salida,
 )
 from insumos_agente import ENTORNO_AGENTE, RUTA_EXCEL_REAL
+from agente_telegram.dominio.plantilla import ENCABEZADO_RESUMEN, TITULO_BALANCE
 from motor_alertas.adaptadores.excel_zonas import ExcelZonas
 from servicios_falsos_agente import (
     MARCA_LLM,
@@ -79,7 +80,7 @@ def test_repetir_envia_resumen_de_la_fecha(escenario, telegram):
     assert proceso.returncode == SALIDA_OK, proceso.stderr
     resumenes = escenario.eventos(escenario.log_repeticion, EVENTO_RESUMEN)
     assert [e["fecha"] for e in resumenes] == [FECHA_DEMO]
-    assert textos_enviados(telegram)[-1].startswith(f"{MARCA_LLM} {FECHA_CORTA_DEMO}")
+    assert _es_resumen_del_llm(textos_enviados(telegram)[-1])
 
 
 def test_repetir_envia_un_solo_resumen_completo_aunque_pase_la_hora_del_resumen(escenario, gemini):
@@ -91,7 +92,7 @@ def test_repetir_envia_un_solo_resumen_completo_aunque_pase_la_hora_del_resumen(
     resumenes = escenario.eventos(escenario.log_repeticion, EVENTO_RESUMEN)
     assert [e["fecha"] for e in resumenes] == [FECHA_DEMO]
     pedidos = [d for d in map(datos_de, gemini.peticiones) if d["tipo"] == "resumen"]
-    assert [len(d["alertas"]) for d in pedidos] == [ALERTAS_DEL_DIA_DEMO]
+    assert [d["totales"]["alertas"] for d in pedidos] == [str(ALERTAS_DEL_DIA_DEMO)]
 
 
 def test_e2e_alucina_y_corrige(escenario, gemini, telegram):
@@ -191,7 +192,7 @@ def test_resumen_por_fecha(escenario, telegram):
     assert proceso.returncode == SALIDA_OK, proceso.stderr
     nuevos = textos_enviados(telegram)[antes:]
     assert len(nuevos) == 1
-    assert nuevos[0].startswith(f"{MARCA_LLM} {FECHA_CORTA_DEMO}")
+    assert _es_resumen_del_llm(nuevos[0])
     assert [e["fecha"] for e in escenario.eventos(escenario.log_repeticion, EVENTO_RESUMEN)] == [FECHA_DEMO]
 
 
@@ -225,3 +226,8 @@ def test_memoria_silencia_reapertura_en_la_ventana(escenario):
     assert silenciados
     avisos = escenario.avisos_enviados(escenario.log_repeticion)
     assert len(avisos) == revisiones_con_salida(proceso) - len(silenciados)
+
+
+def _es_resumen_del_llm(texto: str) -> bool:
+    """Resumen de la fecha de la demo con el balance escrito por el LLM bajo su título."""
+    return texto.startswith(ENCABEZADO_RESUMEN) and f"{TITULO_BALANCE}\n{MARCA_LLM} {FECHA_CORTA_DEMO}" in texto

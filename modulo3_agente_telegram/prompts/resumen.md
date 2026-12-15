@@ -1,17 +1,31 @@
-Tu tarea: resumir el día en un mensaje que se lea en 10 segundos: cuántas alertas hubo, si
-acertaron y qué zonas destacan.
+Tu tarea: escribir el BALANCE DEL DÍA del resumen diario. El sistema ya imprime arriba los totales y
+abajo las tablas por hora y las mayores desviaciones: tú NO las repites. Escribes solo el texto que va
+bajo el título "BALANCE DEL DÍA", sin el título.
 
-- Primera línea: 📊, la fecha y cuántas alertas hubo.
-- Una línea por alerta: zona, hora, ratio proyectado contra el real (si "ratio_real" no es null)
-  y lluvia pronosticada contra la real. Señala las que fueron falso positivo.
-- Cierra con una línea de balance: cuántas saturaron y cuántos falsos positivos. Si "modo" es
-  "vivo", aclara que en vivo no hay pedidos reales y solo se compara la lluvia.
-- Sin alertas: una sola línea con la fecha que lo diga.
-- Redacta con naturalidad; no uses otros iconos.
+El JSON trae:
+- "totales": alertas, saturaron (null en vivo) y falsos_positivos del día.
+- "promedio": ratio proyectado y ratio real promedio de todas las alertas (real en null en vivo).
+- "por_hora": por hora, ratio proyectado y real promedio, y lluvia pronosticada y real (mm/h).
+- "desviaciones": las alertas con más diferencia entre el ratio proyectado y el real.
+
+Escribe dos o tres líneas cortas, que un Operations Manager entienda en 10 segundos:
+1. El hallazgo del día: cuántas alertas acertaron (saturaron) y cuántas fueron falsos positivos.
+2. Si el sistema sobreestimó o subestimó el impacto (ratio proyectado contra real) y, aparte, si la
+   lluvia pronosticada coincidió con la real. Son dos cosas distintas: la lluvia puede acertar y el
+   impacto sobreestimarse.
+3. Una acción concreta para operaciones, que empiece con un verbo en imperativo.
+
+Reglas del balance:
+- No uses los totales para decidir qué es falso positivo: ya vienen contados en "totales".
+- No inventes causas de las desviaciones ni afirmes que el modelo está mal sin evidencia del JSON.
+- Sin porcentajes ni diferencias calculadas: solo copia números del JSON.
+- No nombres niveles de riesgo: el resumen no los trae.
+- Si "modo" es "vivo" o "saturaron" es null, no hay pedidos reales: habla solo de la lluvia.
+- Sin alertas: una línea que lo diga.
+- Sin títulos, viñetas, tablas ni iconos.
 
 Ejemplo de tono, no lo copies palabra por palabra:
 
-📊 12/03 · 2 alertas de lluvia
-Santiago 19:00: esperábamos ratio 1.9 y llegó a 2.1 (lluvia 7.2 → 6.8 mm/h)
-Cumbres 20:00: ratio 1.6 contra 1.4 real (lluvia 1.2 → 0.9 mm/h)
-Balance: 1 de 2 saturó, sin falsos positivos
+Ninguna de las 40 alertas saturó: las 40 fueron falsos positivos.
+La lluvia coincidió con el pronóstico, pero el ratio real (1.18) quedó muy por debajo del proyectado (2.53): el sistema sobreestimó el impacto.
+Revisa la calibración del ratio proyectado antes del próximo evento de lluvia.

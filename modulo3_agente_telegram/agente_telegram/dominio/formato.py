@@ -1,5 +1,6 @@
 """Formato único de cifras y etiquetas: lo comparten plantilla, cifras y datos del LLM."""
 
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 
@@ -17,6 +18,8 @@ from motor_alertas.dominio.tipos import (
 FORMATO_MXN = "{:.0f}"
 FORMATO_MM = f"{{:.{DECIMALES_MM}f}}"
 FORMATO_RATIO = "{:.1f}"
+# Los promedios del resumen llevan dos decimales: con uno, 1.18 y 1.21 se leerían iguales.
+FORMATO_RATIO_PROMEDIO = "{:.2f}"
 FORMATO_HORA = "%H:%M"
 FORMATO_FECHA = "%d/%m"
 
@@ -63,6 +66,15 @@ def mm(valor: MmPorHora) -> str:
 
 def ratio(valor: Ratio) -> str:
     return FORMATO_RATIO.format(valor)
+
+
+def ratio_promedio(valor: Ratio) -> str:
+    return FORMATO_RATIO_PROMEDIO.format(valor)
+
+
+def formato_opcional[T](valor: T | None, formato: Callable[[T], str]) -> str | None:
+    """El valor formateado, o None si falta (el dato real puede no existir)."""
+    return None if valor is None else formato(valor)
 
 
 def hora(momento: datetime) -> str:

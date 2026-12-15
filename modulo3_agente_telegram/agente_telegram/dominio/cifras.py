@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import replace
 
+from agente_telegram.dominio.agregado_dia import agregado_del_dia
 from agente_telegram.dominio.formato import (
     ETIQUETA_NIVEL,
     accion_de,
@@ -16,11 +17,19 @@ from agente_telegram.dominio.formato import (
     mxn,
     nombre_visible,
     ratio,
+    ratio_promedio,
     total_falsos_positivos,
     total_saturaron,
 )
 from agente_telegram.dominio.intensidad import banda_de
-from agente_telegram.dominio.tipos import Cifra, ContextoGrupo, ImpactoAlerta, ImpactoDia
+from agente_telegram.dominio.tipos import (
+    AgregadoDia,
+    Cifra,
+    ContextoGrupo,
+    Desviacion,
+    HoraDelDia,
+    ImpactoDia,
+)
 from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, MmPorHora
 
 
@@ -75,37 +84,52 @@ def _cifras_vigentes(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) 
 
 
 def cifras_resumen(impacto: ImpactoDia) -> tuple[Cifra, ...]:
-    fecha_resumen = _obligatoria("fecha", fecha(impacto.fecha))
-    if not impacto.impactos:
-        # Los totales del día vacío viajan al LLM en "0": puede decir "0 alertas".
-        return (fecha_resumen, _opcional("alertas", str(len(impacto.impactos))))
-    total = _obligatoria("alertas", str(len(impacto.impactos)))
-    alertas = (c for i in impacto.impactos for c in _cifras_alerta_dia(i, impacto.con_ratio_real))
-    return (fecha_resumen, total, *alertas, *_cifras_totales(impacto))
+    """Las cifras del día que el balance puede nombrar; ninguna obligatoria (las tablas ya las traen)."""
+    agregado = agregado_del_dia(impacto)
+    return (
+        _opcional("fecha", fecha(impacto.fecha)),
+        *_cifras_totales(impacto),
+        *_cifras_promedio(agregado),
+        *(c for h in agregado.por_hora for c in _cifras_hora(h)),
+        *(c for d in agregado.desviaciones for c in _cifras_desviacion(d)),
+    )
 
 
-def _cifras_alerta_dia(impacto: ImpactoAlerta, con_ratio_real: bool) -> Iterable[Cifra]:
-    alerta, real = impacto.alerta, impacto.real
-    yield _obligatoria("zona", alerta.zona)
-    yield _obligatoria("hora", hora(alerta.hora))
-    yield _opcional("nivel", ETIQUETA_NIVEL[alerta.nivel])
-    yield _obligatoria("lluvia_pronosticada", mm(alerta.mm))
-    yield from _banda("intensidad_pronosticada", alerta.mm)
-    if real is not None:
-        yield _obligatoria("lluvia_real", mm(real.mm))
-        yield from _banda("intensidad_real", real.mm)
-    if con_ratio_real and real is not None and real.ratio is not None:
-        yield _obligatoria("ratio_proyectado", ratio(alerta.ratio))
-        yield _obligatoria("ratio_real", ratio(real.ratio))
+def _cifras_totales(impacto: ImpactoDia) -> Iterable[Cifra]:
+    yield _opcional("alertas", str(len(impacto.impactos)))
+    yield _opcional("falsos_positivos", str(total_falsos_positivos(impacto)))
+    if impacto.con_ratio_real:
+        yield _opcional("saturaron", str(total_saturaron(impacto)))
+
+
+def _cifras_promedio(agregado: AgregadoDia) -> Iterable[Cifra]:
+    if agregado.promedio_proyectado is not None:
+        yield _opcional("promedio_proyectado", ratio_promedio(agregado.promedio_proyectado))
+    if agregado.promedio_real is not None:
+        yield _opcional("promedio_real", ratio_promedio(agregado.promedio_real))
+
+
+def _cifras_hora(hora_del_dia: HoraDelDia) -> Iterable[Cifra]:
+    yield _opcional("hora", hora(hora_del_dia.hora))
+    yield _opcional("ratio_proyectado", ratio_promedio(hora_del_dia.ratio_proyectado))
+    yield _opcional("lluvia_pronosticada", mm(hora_del_dia.mm_pronosticada))
+    yield from _banda("intensidad_pronosticada", hora_del_dia.mm_pronosticada)
+    if hora_del_dia.ratio_real is not None:
+        yield _opcional("ratio_real", ratio_promedio(hora_del_dia.ratio_real))
+    if hora_del_dia.mm_real is not None:
+        yield _opcional("lluvia_real", mm(hora_del_dia.mm_real))
+        yield from _banda("intensidad_real", hora_del_dia.mm_real)
+
+
+def _cifras_desviacion(desviacion: Desviacion) -> Iterable[Cifra]:
+    alerta = desviacion.alerta
+    yield _opcional("zona", nombre_visible(alerta.zona))
+    yield _opcional("hora", hora(alerta.hora))
+    yield _opcional("ratio_proyectado", ratio(alerta.ratio))
+    yield _opcional("ratio_real", ratio(desviacion.ratio_real))
 
 
 def _banda(etiqueta: str, valor: MmPorHora) -> Iterable[Cifra]:
     """La banda de unos mm/h, si llueve: el LLM puede nombrarla aunque el JSON solo traiga los mm."""
     if (banda := banda_de(valor)) is not None:
         yield _opcional(etiqueta, banda.value)
-
-
-def _cifras_totales(impacto: ImpactoDia) -> Iterable[Cifra]:
-    yield _obligatoria("falsos_positivos", str(total_falsos_positivos(impacto)))
-    if impacto.con_ratio_real:
-        yield _obligatoria("saturaron", str(total_saturaron(impacto)))

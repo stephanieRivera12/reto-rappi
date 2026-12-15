@@ -19,7 +19,6 @@ from agente_telegram.dominio.formato import nombre_visible
 from insumos_agente import RUTA_EXCEL_REAL
 from motor_alertas.adaptadores.excel_zonas import ExcelZonas
 from servicios_falsos_agente import (
-    MARCA_LLM,
     lo_escribio_el_llm,
     cortado_por_tokens,
     muy_largo,
@@ -72,7 +71,7 @@ def test_resumen_sin_alertas_acepta_el_cero_que_escribe_el_llm(escenario, telegr
 
     assert proceso.returncode == SALIDA_OK, proceso.stderr
     assert escenario.origenes(escenario.log_repeticion) == [ORIGEN_LLM]
-    assert textos_enviados(telegram)[0].startswith(MARCA_LLM)
+    assert lo_escribio_el_llm(textos_enviados(telegram)[0])
 
 
 def test_llm_cortado_por_tokens_publica_la_accion_de_respaldo_con_todas_las_zonas(escenario, gemini, telegram):

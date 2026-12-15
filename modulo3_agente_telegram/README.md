@@ -236,8 +236,12 @@ guarda tokens en su evento, así que no entra en la tabla.
 - **Telegram con httpx2 y no con `urllib`** (lo que decía el diseño): httpx2 ya llega como
   dependencia de google-genai y da tiempos de espera y errores de red claros. Como anota cada
   petición con su URL, y la de Telegram lleva el token, su logger se silencia por debajo de ERROR.
-- **El resumen tiene su propio límite de salida** (4096 tokens; las alertas, 1024): lleva una línea
-  por alerta y el de la demo (40 alertas) ya no cabría en 1024.
+- **El resumen se agrupa por hora y el LLM solo escribe el balance.** El código arma los totales,
+  la tabla de ratio proyectado contra real por hora (con el promedio general), la lluvia por hora y
+  las 3 alertas con más desviación. El LLM recibe esos agregados y escribe el **BALANCE DEL DÍA**
+  (qué pasó, si se sobreestimó el impacto, si la lluvia coincidió y una acción), que va justo
+  después de los totales para leerse primero. Antes listaba una línea por alerta (40 en la demo) y
+  no se leía en 10 segundos. Si el LLM falla, el balance de respaldo da los conteos y el promedio.
 
 Trade-offs:
 
@@ -249,7 +253,8 @@ Trade-offs:
 
 ## 8. Preguntas frecuentes
 
-**¿Cómo manejan los falsos positivos?** El resumen diario compara cada alerta con lo que pasó. En
+**¿Cómo manejan los falsos positivos?** El resumen diario compara cada alerta con lo que pasó y lo
+agrupa por hora, con las mayores desviaciones. En
 repetición, con el ratio real del Excel: es falso positivo si se alertó y el ratio real no llegó al
 corte de saturación (1.8). En vivo no hay ratio real (no tenemos pedidos) y el mensaje lo dice; ahí
 es falso positivo si se pronosticó lluvia y Open-Meteo no la observó (`past_days`).
@@ -286,7 +291,7 @@ la corrida de `repetir` sobre ese día.
   Con más tiempo usaríamos los pronósticos históricos de Open-Meteo.
 - **El ratio real ya incluye el pago que se aplicó ese día.** En la demo del 12/03 el ratio real
   quedó entre ~1.0 y ~1.5 mientras el proyectado iba de ~1.8 a ~4.1, y el resumen dice
-  "Saturaron 0 de 40 · falsos positivos 40". No se puede leer como error del motor ni como efecto
+  "40 alertas · 0 saturaciones · 40 falsos positivos" (ratio promedio 2.53 proyectado vs. 1.17 real). No se puede leer como error del motor ni como efecto
   de la alerta, porque no sabemos qué habría pasado sin ese pago.
 - **La verificación compara texto**: no entiende sinónimos de números ("setenta y nueve"). Con más
   tiempo mediríamos la tasa de rechazo con la tabla `alucinaciones` y ajustaríamos el prompt.

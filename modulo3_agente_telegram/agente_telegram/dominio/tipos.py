@@ -152,6 +152,35 @@ class ImpactoDia:
 
 
 @dataclass(frozen=True, slots=True)
+class HoraDelDia:
+    """Promedios de las alertas de una hora; los reales son None si ninguna trae el dato."""
+
+    hora: datetime
+    ratio_proyectado: Ratio
+    ratio_real: Ratio | None
+    mm_pronosticada: MmPorHora
+    mm_real: MmPorHora | None
+
+
+@dataclass(frozen=True, slots=True)
+class Desviacion:
+    alerta: AlertaDelDia
+    ratio_real: Ratio
+
+    @property
+    def magnitud(self) -> float:
+        return abs(self.alerta.ratio - self.ratio_real)
+
+
+@dataclass(frozen=True, slots=True)
+class AgregadoDia:
+    por_hora: tuple[HoraDelDia, ...]
+    promedio_proyectado: Ratio | None
+    promedio_real: Ratio | None
+    desviaciones: tuple[Desviacion, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PoliticaReintentos:
     reintentos: int
     base: Segundos

@@ -4,7 +4,7 @@ from agente_telegram.aplicacion.notificador_agente import DependenciasAgente, No
 from agente_telegram.aplicacion.resumir_dia import DependenciasResumen, ResumirDia
 from agente_telegram.dominio.cifras import cifras_resumen
 from agente_telegram.dominio.impacto import impacto_del_dia
-from agente_telegram.dominio.plantilla import plantilla_resumen
+from agente_telegram.dominio.plantilla import mensaje_resumen, plantilla_resumen
 from agente_telegram.dominio.tipos import (
     AlertaDelDia,
     EnvioCanal,
@@ -81,6 +81,10 @@ class Escenario:
     def valido(self) -> str:
         return " ".join(c.texto for c in cifras_resumen(self.impacto))
 
+    def mensaje(self) -> TextoMensaje:
+        """Lo que se publica cuando el LLM escribe un balance válido."""
+        return mensaje_resumen(self.impacto, self.valido())
+
 
 def test_si_toca_antes_de_la_hora_no_envia():
     e = Escenario(hora=HORA_RESUMEN - 1)
@@ -93,7 +97,7 @@ def test_si_toca_despues_de_la_hora_envia_una_vez():
     e = Escenario(guion=lambda v: [redaccion(v), redaccion(v)])
     e.resumir.si_toca()
     e.resumir.si_toca()
-    assert e.canal.publicados == [TextoMensaje(e.valido())]
+    assert e.canal.publicados == [e.mensaje()]
     assert len(e.memoria.envios) == 1
 
 
@@ -132,10 +136,26 @@ def test_resumen_sin_alertas_envia_sin_alertas():
     e = Escenario(alertas=(), reales={})
     e.resumir.si_toca()
     solicitud = e.redactor.solicitudes[0]
-    assert e.canal.publicados == [TextoMensaje(e.valido())]
-    assert e.valido() == "12/03 0"
-    assert solicitud.datos["alertas"] == []
+    assert e.canal.publicados == [e.mensaje()]
+    assert e.valido() == "12/03 0 0"
+    assert solicitud.datos["por_hora"] == []
     assert solicitud.datos["totales"]["alertas"] == "0"
+
+
+def test_el_llm_escribe_solo_el_balance_y_el_codigo_arma_el_resto():
+    balance = "Ninguna alerta fue falso positivo. Mantén la calibración."
+    e = Escenario(guion=lambda _v: [redaccion(balance)])
+    e.resumir.si_toca()
+    lineas = e.canal.publicados[0].splitlines()
+    assert lineas[:5] == [
+        "📊 RESUMEN DIARIO | MONTERREY",
+        "12/03 · 1 alerta · 1 saturación · 0 falsos positivos",
+        "",
+        "🔎 BALANCE DEL DÍA",
+        balance,
+    ]
+    assert "📈 PROYECTADO VS. REAL" in lineas
+    assert e.memoria.envios[0].origen is OrigenTexto.LLM
 
 
 def test_resumen_pide_tipo_resumen_con_las_cifras_del_dia():
@@ -168,7 +188,7 @@ def test_resumen_que_fallo_se_reintenta_en_el_siguiente_ciclo():
     e.resumir.si_toca()
     e.resumir.si_toca()
 
-    assert e.canal.publicados == [TextoMensaje(e.valido())]
+    assert e.canal.publicados == [e.mensaje()]
     assert len(e.memoria.envios) == 1
     assert e.bitacora.nombres() == ["resumen_fallido", "resumen_enviado"]
 
@@ -186,8 +206,8 @@ def test_dia_en_vivo_datos_plantilla_y_cifras_coinciden():
     solicitud = e.redactor.solicitudes[0]
     assert solicitud.datos["totales"]["saturaron"] is None
     assert all(c.etiqueta != "saturaron" for c in solicitud.cifras)
-    assert "Saturaron" not in plantilla_resumen(e.impacto)
-    assert e.canal.publicados == [TextoMensaje(e.valido())]
+    assert "aturaci" not in plantilla_resumen(e.impacto)
+    assert e.canal.publicados == [e.mensaje()]
     assert e.memoria.envios[0].origen is OrigenTexto.LLM
 
 
@@ -197,7 +217,7 @@ def test_repeticion_sin_ratio_real_datos_plantilla_y_cifras_coinciden():
     solicitud = e.redactor.solicitudes[0]
     assert solicitud.datos["modo"] == "repeticion"
     assert solicitud.datos["totales"]["saturaron"] is None
-    assert solicitud.datos["alertas"][0]["ratio_real"] is None
+    assert solicitud.datos["por_hora"][0]["ratio_real"] is None
     assert all(c.etiqueta != "saturaron" for c in solicitud.cifras)
     assert "aturaron" not in plantilla_resumen(e.impacto)
     assert e.memoria.envios[0].origen is OrigenTexto.LLM

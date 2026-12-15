@@ -288,7 +288,17 @@ Un mensaje por día con las alertas del día, **proyectado vs real** *(decisión
 | Repetición | `RAW_DATA`: lluvia real y ratio real (`ORDERS / CONNECTED_RT`) a la hora de cada alerta | Por alerta: ratio proyectado vs real, lluvia pronosticada vs real; totales: aciertos, falsos positivos (se alertó y no pasó el corte) |
 | Vivo | Open-Meteo, lluvia ya observada del día (`past_days`) | Lluvia pronosticada vs observada → falsos positivos de pronóstico. El ratio real no existe en vivo (no hay pedidos reales) y se dice así en el mensaje |
 
-Se redacta con el mismo flujo (LLM → verificar → plantilla) y se publica por el mismo canal. En
+**Formato agrupado por hora** *(decidido por la persona, 14/12)*: el mensaje no lista una línea por
+alerta. El código arma, en este orden: encabezado y totales (alertas, saturaciones, falsos
+positivos; en vivo, sin saturaciones y con la nota de que solo se compara la lluvia), el **BALANCE
+DEL DÍA**, la tabla de ratio proyectado contra real por hora con el promedio general (dos
+decimales, media aritmética de las alertas de cada hora), la lluvia pronosticada contra la real por
+hora y las 3 alertas con mayor |ratio proyectado − real|. El LLM escribe solo el balance (hallazgo,
+si se sobreestimó el impacto, si la lluvia coincidió y una acción); el balance va arriba para que
+se lea primero. Sin ratio real no hay tabla de ratio ni desviaciones.
+
+El balance se redacta con el mismo flujo (LLM → verificar → respaldo) y el mensaje se publica por el
+mismo canal. El balance de respaldo da los conteos y el ratio promedio. En
 `servir` se envía una vez al día cuando la hora local pasa `HORA_RESUMEN`; `envios_canal` con tipo
 `resumen` y la fecha evita enviarlo dos veces.
 
@@ -329,7 +339,7 @@ Cada llamada lleva tres partes:
   México en imperativo; sin saludos.
 - `alerta.md`: formato del bloque por `aviso` y `accion`, iconos, cierre, uso de `historico` y de
   `correccion`, y un ejemplo de alerta.
-- `resumen.md`: formato del resumen, diferencia vivo / repetición, uso de `correccion` y un ejemplo.
+- `resumen.md`: qué debe decir el balance del día, diferencia vivo / repetición y un ejemplo de tono.
 
 Todos los números viajan **como texto ya formateado** (`"78"`, `"7.2"`, `"19:30"`), con el mismo
 formato que usan la plantilla y la verificación; así el LLM los copia tal cual y la verificación
@@ -387,18 +397,22 @@ verificación. "Tormenta" solo se permite con intensidad `fuerte`.
   "tipo": "resumen",
   "fecha": "12/03",
   "modo": "repeticion",
-  "alertas": [
-    { "zona": "Santiago", "hora": "19:00", "nivel": "ALTO",
-      "ratio_proyectado": "1.9", "ratio_real": "2.1",
-      "lluvia_pronosticada": "7.2", "lluvia_real": "6.8",
-      "saturo": true, "falso_positivo": false }
+  "totales": { "alertas": "40", "saturaron": "0", "falsos_positivos": "40" },
+  "promedio": { "ratio_proyectado": "2.53", "ratio_real": "1.17" },
+  "por_hora": [
+    { "hora": "19:00", "ratio_proyectado": "2.02", "ratio_real": "1.21",
+      "lluvia_pronosticada": "2.9", "lluvia_real": "2.9" }
   ],
-  "totales": { "alertas": "3", "saturaron": "2", "falsos_positivos": "0" },
+  "desviaciones": [
+    { "zona": "Santiago", "hora": "20:00", "ratio_proyectado": "4.1", "ratio_real": "1.2" }
+  ],
   "correccion": null
 }
 ```
 
-En `modo: "vivo"`, `ratio_real`, `saturo` y `totales.saturaron` van en `null`.
+Sin ratio real (vivo), `totales.saturaron`, `promedio.ratio_real` y `por_hora[].ratio_real` van en
+`null` y `desviaciones` va vacío. Todas las cifras del resumen son opcionales para la verificación
+(las tablas ya las imprimen): el balance solo no puede traer números ni niveles que no estén aquí.
 
 **Corrección** (solo en el reintento por alucinación):
 `{"faltan": ["pago_a: 78"], "sobran": ["45"]}`.

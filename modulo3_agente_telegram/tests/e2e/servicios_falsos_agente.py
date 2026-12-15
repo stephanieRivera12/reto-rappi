@@ -12,7 +12,7 @@ from itertools import count
 from zoneinfo import ZoneInfo
 
 from adaptadores.servidor_http import Peticion, RespuestaProgramada, ServidorHttp, respuesta_json
-from agente_telegram.dominio.plantilla import TITULO_ACCION
+from agente_telegram.dominio.plantilla import TITULO_ACCION, TITULO_BALANCE
 
 MARCA_LLM = "🤖"
 SEPARADOR_CAMPOS = " · "
@@ -27,8 +27,6 @@ ERROR_NO_DISPONIBLE = {"error": {"code": 503, "message": "The model is overloade
 ACCION_SIN_PAGO_NUEVO = "mantener"
 # Campos de un bloque de alerta que el prompt exige escribir; `pago_a` solo si la acción lo nombra.
 CAMPOS_ALERTA = ("zona", "nivel", "pago_de", "hora_limite", "intensidad_lluvia")
-CAMPOS_ALERTA_DIA = ("zona", "hora", "lluvia_pronosticada", "lluvia_real")
-CAMPOS_RATIO_REAL = ("ratio_proyectado", "ratio_real")
 CAMPOS_TOTALES = ("alertas", "falsos_positivos", "saturaron")
 # Bloques sin cifras que llevan el texto por encima del límite de 4096 caracteres de Telegram.
 BLOQUE_DE_RELLENO = "Sigue lloviendo en la ciudad, revisa el pago de la zona. " * 30
@@ -61,17 +59,12 @@ def _bloque_alerta(bloque: Datos) -> str:
     return SEPARADOR_CAMPOS.join(campos)
 
 
-def _alerta_del_dia(alerta: Datos) -> str:
-    ratios = _presentes(alerta, CAMPOS_RATIO_REAL) if alerta.get("ratio_real") else []
-    return SEPARADOR_CAMPOS.join([*_presentes(alerta, CAMPOS_ALERTA_DIA), *ratios])
-
-
 def bloques_validos(datos: Datos) -> list[str]:
-    """Un bloque por zona (alerta) o la cabecera más una línea por alerta del día (resumen)."""
+    """Un bloque por zona (alerta) o un balance con la fecha y los totales (resumen)."""
     if datos["tipo"] == "alerta":
         return [f"{MARCA_LLM} {_bloque_alerta(b)}" for b in datos["bloques"]]
     cabecera = SEPARADOR_CAMPOS.join([datos["fecha"], *_presentes(datos["totales"], CAMPOS_TOTALES)])
-    return [f"{MARCA_LLM} {cabecera}", *(_alerta_del_dia(a) for a in datos["alertas"])]
+    return [f"{MARCA_LLM} {cabecera}"]
 
 
 def texto_valido(datos: Datos) -> str:
@@ -153,8 +146,8 @@ def que_rechace_mostrando(servidor: ServidorHttp, secreto: str) -> None:
 
 
 def lo_escribio_el_llm(texto: str) -> bool:
-    """El resumen empieza con el texto del LLM; en una alerta, el LLM escribe la sección de acción."""
-    return texto.startswith(MARCA_LLM) or f"{TITULO_ACCION}\n{MARCA_LLM}" in texto
+    """El LLM escribe la sección de acción de una alerta o el balance del resumen."""
+    return any(f"{titulo}\n{MARCA_LLM}" in texto for titulo in (TITULO_ACCION, TITULO_BALANCE))
 
 
 def textos_enviados(servidor: ServidorHttp) -> list[str]:

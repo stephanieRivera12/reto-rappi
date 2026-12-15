@@ -143,10 +143,19 @@ def test_accion_de_respaldo_tiene_a_lo_mas_tres_puntos():
     ]
 
 
+def test_plantilla_nivel_bajo_dice_poca_probabilidad_y_no_pide_vigilar():
+    texto = _texto(aviso(zona="Centro", nivel=NivelRiesgo.BAJO, ratio=1.0, pago_a=None))
+
+    assert "🟢 Poca probabilidad de saturación" in texto
+    assert "1. Sin cambios en las zonas BAJO: poca probabilidad de saturación." in texto
+    assert "igila" not in texto
+
+
 def _dia_repeticion():
     return impacto_dia(
         impacto(),
-        impacto(zona="Cumbres", hora_h=20, mm=5.0, ratio=1.8, real_mm=4.0, real_ratio=1.5, saturo=False),
+        impacto(zona="Cumbres", hora_h=20, mm=5.0, ratio=1.8, real_mm=4.0, real_ratio=1.5, saturo=False,
+                nivel=NivelRiesgo.MEDIO, acierto=None),
         impacto(zona="MTY_La_Fe", hora_h=21),
     )
 
@@ -154,7 +163,7 @@ def _dia_repeticion():
 def test_mensaje_resumen_repeticion_pone_el_balance_tras_los_totales_y_agrupa_por_hora():
     assert mensaje_resumen(_dia_repeticion(), "Balance del LLM.").splitlines() == [
         "📊 RESUMEN DIARIO | MONTERREY",
-        "12/03 · 3 alertas · 2 saturaciones · 0 falsos positivos",
+        "12/03 · 3 alertas · 2 saturaciones · 2 aciertos · 0 falsos positivos · 1 en seguimiento",
         "",
         "🔎 BALANCE DEL DÍA",
         "Balance del LLM.",
@@ -214,7 +223,7 @@ def test_plantilla_resumen_usa_el_balance_de_respaldo():
     lineas = plantilla_resumen(_dia_repeticion()).splitlines()
 
     assert lineas[4:6] == [
-        "2 de 3 alertas saturaron; 0 fueron falsos positivos.",
+        "2 de 3 alertas saturaron: 2 aciertos, 0 falsos positivos y 1 en seguimiento.",
         "Ratio promedio: 1.87 proyectado vs. 1.90 real.",
     ]
 
@@ -237,6 +246,6 @@ def test_plantilla_resumen_sin_alertas():
 
 
 def test_balance_de_respaldo_sin_ratio_real_en_las_horas_alertadas_omite_el_promedio():
-    dia = impacto_dia(impacto(real_ratio=None, saturo=None, falso_positivo=None))
+    dia = impacto_dia(impacto(real_ratio=None, saturo=None, falso_positivo=None, acierto=None))
 
-    assert balance_respaldo(dia) == "0 de 1 alertas saturaron; 0 fueron falsos positivos."
+    assert balance_respaldo(dia) == "0 de 1 alertas saturaron: 0 aciertos, 0 falsos positivos y 0 en seguimiento."

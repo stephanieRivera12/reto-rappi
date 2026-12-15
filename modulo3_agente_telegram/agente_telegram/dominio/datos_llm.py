@@ -19,6 +19,8 @@ from agente_telegram.dominio.formato import (
     nombre_visible,
     ratio,
     ratio_promedio,
+    total_aciertos,
+    total_en_seguimiento,
     total_falsos_positivos,
     total_saturaron,
 )
@@ -98,7 +100,9 @@ def datos_resumen(impacto: ImpactoDia, modo: Modo) -> Datos:
         "totales": {
             "alertas": str(len(impacto.impactos)),
             "saturaron": str(total_saturaron(impacto)) if con_real else None,
+            "aciertos": str(total_aciertos(impacto)) if con_real else None,
             "falsos_positivos": str(total_falsos_positivos(impacto)),
+            "en_seguimiento": str(total_en_seguimiento(impacto)) if con_real else None,
         },
         "promedio": {
             "ratio_proyectado": formato_opcional(agregado.promedio_proyectado, ratio_promedio),

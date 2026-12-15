@@ -22,6 +22,8 @@ from agente_telegram.dominio.formato import (
     nombre_visible,
     ratio,
     ratio_promedio,
+    total_aciertos,
+    total_en_seguimiento,
     total_falsos_positivos,
     total_saturaron,
 )
@@ -52,8 +54,10 @@ FORMATO_ZONA = "{total} zona"
 FORMATO_ZONAS = "{total} zonas"
 FORMATO_TITULO_SECCION = "{icono} {nivel} — {zonas}"
 FORMATO_PIE_VIGILA = "👀 Mantén y vigila hasta las {hora}"
+PIE_BAJO = "🟢 Poca probabilidad de saturación"
 FORMATO_PIE_AJUSTA = "⏰ Ajusta antes de las {hora}"
 FORMATO_ACCION_VIGILA = "Vigila las zonas {nivel} hasta las {hora}."
+FORMATO_ACCION_BAJO = "Sin cambios en las zonas {nivel}: poca probabilidad de saturación."
 FORMATO_ACCION_AJUSTA = "Ajusta las zonas {nivel} antes de las {hora}."
 FORMATO_NUMERADA = "{numero}. {accion}"
 FORMATO_CAMBIO = "{vineta}{zona}: {antes}{flecha}{ahora}"
@@ -65,6 +69,8 @@ NOTA_VIVO = "Sin pedidos reales en vivo: solo se compara la lluvia."
 ALERTA_SINGULAR, ALERTA_PLURAL = "alerta", "alertas"
 SATURACION_SINGULAR, SATURACION_PLURAL = "saturación", "saturaciones"
 FALSO_POSITIVO_SINGULAR, FALSO_POSITIVO_PLURAL = "falso positivo", "falsos positivos"
+ACIERTO_SINGULAR, ACIERTO_PLURAL = "acierto", "aciertos"
+FORMATO_SEGUIMIENTO = "{total} en seguimiento"
 TITULO_BALANCE = "🔎 BALANCE DEL DÍA"
 TITULO_RATIO = "📈 PROYECTADO VS. REAL"
 COLUMNAS_RATIO = ("Hora", "Ratio proy.", "Ratio real")
@@ -77,7 +83,10 @@ TITULO_DESVIACIONES = "⚠️ PRINCIPALES DESVIACIONES"
 FORMATO_DESVIACION_PRIMERA = "{vineta}{zona} {hora}: ratio {proyectado} proyectado vs. {real} real"
 FORMATO_DESVIACION = "{vineta}{zona} {hora}: {proyectado} vs. {real}"
 BALANCE_SIN_ALERTAS = "No hubo alertas de lluvia."
-FORMATO_BALANCE_CONTEO = "{saturaron} de {total} alertas saturaron; {falsos} fueron falsos positivos."
+FORMATO_BALANCE_CONTEO = (
+    "{saturaron} de {total} alertas saturaron: {aciertos} aciertos, {falsos} falsos positivos "
+    "y {seguimiento} en seguimiento."
+)
 FORMATO_BALANCE_PROMEDIO = "Ratio promedio: {proyectado} proyectado vs. {real} real."
 FORMATO_BALANCE_VIVO = "{falsos} de {total} alertas fueron falsos positivos: no llovió donde se pronosticó."
 
@@ -196,8 +205,13 @@ def _texto_seccion(seccion: _Seccion) -> str:
         zonas=_zonas(len(seccion.avisos)),
     )
     filas = tuple((nombre_visible(a.zona), _earnings(a), ratio(a.ratio)) for a in seccion.avisos)
-    pie = (FORMATO_PIE_VIGILA if seccion.mantiene else FORMATO_PIE_AJUSTA).format(hora=hora(seccion.limite))
-    return SEPARADOR_LINEAS.join((titulo, tabla(COLUMNAS_NIVEL, filas), pie))
+    return SEPARADOR_LINEAS.join((titulo, tabla(COLUMNAS_NIVEL, filas), _pie_seccion(seccion)))
+
+
+def _pie_seccion(seccion: _Seccion) -> str:
+    if seccion.nivel is NivelRiesgo.BAJO:
+        return PIE_BAJO
+    return (FORMATO_PIE_VIGILA if seccion.mantiene else FORMATO_PIE_AJUSTA).format(hora=hora(seccion.limite))
 
 
 def _earnings(aviso: Aviso) -> str:
@@ -230,6 +244,8 @@ def _cambios(grupo: GrupoAvisos) -> str:
 
 
 def _accion_seccion(seccion: _Seccion) -> str:
+    if seccion.nivel is NivelRiesgo.BAJO:
+        return FORMATO_ACCION_BAJO.format(nivel=ETIQUETA_NIVEL[seccion.nivel])
     formato = FORMATO_ACCION_VIGILA if seccion.mantiene else FORMATO_ACCION_AJUSTA
     return formato.format(nivel=ETIQUETA_NIVEL[seccion.nivel], hora=hora(seccion.limite))
 
@@ -260,7 +276,10 @@ def balance_respaldo(impacto: ImpactoDia) -> str:
         return BALANCE_SIN_ALERTAS
     if not impacto.con_ratio_real:
         return FORMATO_BALANCE_VIVO.format(falsos=falsos, total=total)
-    conteo = FORMATO_BALANCE_CONTEO.format(saturaron=total_saturaron(impacto), total=total, falsos=falsos)
+    conteo = FORMATO_BALANCE_CONTEO.format(
+        saturaron=total_saturaron(impacto), total=total, aciertos=total_aciertos(impacto),
+        falsos=falsos, seguimiento=total_en_seguimiento(impacto),
+    )
     return SEPARADOR_LINEAS.join((conteo, *_promedio_balance(agregado_del_dia(impacto))))
 
 
@@ -289,7 +308,10 @@ def _totales_resumen(impacto: ImpactoDia) -> Iterable[str]:
     yield _contar(len(impacto.impactos), ALERTA_SINGULAR, ALERTA_PLURAL)
     if impacto.con_ratio_real:
         yield _contar(total_saturaron(impacto), SATURACION_SINGULAR, SATURACION_PLURAL)
+        yield _contar(total_aciertos(impacto), ACIERTO_SINGULAR, ACIERTO_PLURAL)
     yield _contar(total_falsos_positivos(impacto), FALSO_POSITIVO_SINGULAR, FALSO_POSITIVO_PLURAL)
+    if impacto.con_ratio_real and (seguimiento := total_en_seguimiento(impacto)):
+        yield FORMATO_SEGUIMIENTO.format(total=seguimiento)
 
 
 def _contar(cantidad: int, singular: str, plural: str) -> str:

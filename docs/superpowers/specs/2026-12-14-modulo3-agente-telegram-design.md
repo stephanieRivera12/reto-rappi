@@ -285,7 +285,7 @@ Un mensaje por día con las alertas del día, **proyectado vs real** *(decisión
 
 | Modo | "Real" | Qué muestra |
 |---|---|---|
-| Repetición | `RAW_DATA`: lluvia real y ratio real (`ORDERS / CONNECTED_RT`) a la hora de cada alerta | Por alerta: ratio proyectado vs real, lluvia pronosticada vs real; totales: aciertos, falsos positivos (se alertó y no pasó el corte) |
+| Repetición | `RAW_DATA`: lluvia real y ratio real (`ORDERS / CONNECTED_RT`) a la hora de cada alerta | Por alerta: ratio proyectado vs real, lluvia pronosticada vs real; totales: aciertos (ALTO o CRÍTICO que saturó, BAJO que no), falsos positivos (ALTO o CRÍTICO que no pasó el corte) y en seguimiento (MEDIO) |
 | Vivo | Open-Meteo, lluvia ya observada del día (`past_days`) | Lluvia pronosticada vs observada → falsos positivos de pronóstico. El ratio real no existe en vivo (no hay pedidos reales) y se dice así en el mensaje |
 
 **Formato agrupado por hora** *(decidido por la persona, 14/12)*: el mensaje no lista una línea por

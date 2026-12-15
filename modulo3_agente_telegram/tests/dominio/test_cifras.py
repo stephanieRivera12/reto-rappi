@@ -151,7 +151,8 @@ def test_datos_alerta_no_incluye_corte_ni_ids():
 def test_datos_resumen_repeticion_trae_totales_promedios_por_hora_y_desviaciones():
     dia = impacto_dia(
         impacto(),
-        impacto(zona="MTY_La_Fe", hora_h=20, ratio=3.0, real_ratio=1.0, saturo=False, falso_positivo=True),
+        impacto(zona="MTY_La_Fe", hora_h=20, ratio=3.0, real_ratio=1.0, saturo=False, falso_positivo=True,
+                acierto=False),
     )
 
     datos = datos_resumen(dia, Modo.REPETICION)
@@ -160,7 +161,9 @@ def test_datos_resumen_repeticion_trae_totales_promedios_por_hora_y_desviaciones
         "tipo": "resumen",
         "fecha": "12/03",
         "modo": "repeticion",
-        "totales": {"alertas": "2", "saturaron": "1", "falsos_positivos": "1"},
+        "totales": {
+            "alertas": "2", "saturaron": "1", "aciertos": "1", "falsos_positivos": "1", "en_seguimiento": "0",
+        },
         "promedio": {"ratio_proyectado": "2.45", "ratio_real": "1.55"},
         "por_hora": [
             {"hora": "19:00", "ratio_proyectado": "1.90", "ratio_real": "2.10",
@@ -183,7 +186,9 @@ def test_datos_resumen_vivo_pone_null_en_lo_que_depende_del_ratio_real():
 
     datos = datos_resumen(dia, Modo.VIVO)
 
-    assert datos["totales"] == {"alertas": "1", "saturaron": None, "falsos_positivos": "1"}
+    assert datos["totales"] == {
+        "alertas": "1", "saturaron": None, "aciertos": None, "falsos_positivos": "1", "en_seguimiento": None,
+    }
     assert datos["promedio"]["ratio_real"] is None
     assert datos["por_hora"][0]["ratio_real"] is None
     assert datos["desviaciones"] == []

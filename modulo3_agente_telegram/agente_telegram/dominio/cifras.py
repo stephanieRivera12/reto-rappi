@@ -18,6 +18,8 @@ from agente_telegram.dominio.formato import (
     nombre_visible,
     ratio,
     ratio_promedio,
+    total_aciertos,
+    total_en_seguimiento,
     total_falsos_positivos,
     total_saturaron,
 )
@@ -100,6 +102,8 @@ def _cifras_totales(impacto: ImpactoDia) -> Iterable[Cifra]:
     yield _opcional("falsos_positivos", str(total_falsos_positivos(impacto)))
     if impacto.con_ratio_real:
         yield _opcional("saturaron", str(total_saturaron(impacto)))
+        yield _opcional("aciertos", str(total_aciertos(impacto)))
+        yield _opcional("en_seguimiento", str(total_en_seguimiento(impacto)))
 
 
 def _cifras_promedio(agregado: AgregadoDia) -> Iterable[Cifra]:

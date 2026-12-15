@@ -149,7 +149,7 @@ def test_el_llm_escribe_solo_el_balance_y_el_codigo_arma_el_resto():
     lineas = e.canal.publicados[0].splitlines()
     assert lineas[:5] == [
         "📊 RESUMEN DIARIO | MONTERREY",
-        "12/03 · 1 alerta · 1 saturación · 0 falsos positivos",
+        "12/03 · 1 alerta · 1 saturación · 1 acierto · 0 falsos positivos",
         "",
         "🔎 BALANCE DEL DÍA",
         balance,

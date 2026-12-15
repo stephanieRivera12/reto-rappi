@@ -137,3 +137,12 @@ def total_saturaron(impacto: ImpactoDia) -> int:
 
 def total_falsos_positivos(impacto: ImpactoDia) -> int:
     return sum(1 for i in impacto.impactos if i.falso_positivo)
+
+
+def total_aciertos(impacto: ImpactoDia) -> int:
+    return sum(1 for i in impacto.impactos if i.acierto)
+
+
+def total_en_seguimiento(impacto: ImpactoDia) -> int:
+    """Alertas MEDIO: piden vigilar, no cambiar el pago."""
+    return sum(1 for i in impacto.impactos if i.alerta.nivel is NivelRiesgo.MEDIO)

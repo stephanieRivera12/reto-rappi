@@ -39,10 +39,10 @@ VARIABLES_DEL_SISTEMA = ("PATH", "HOME", "LANG")
 BACKOFF_RAPIDO = {"BACKOFF_BASE_S": "0.01", "BACKOFF_MAX_S": "0.02"}
 SALIDA_OK = 0
 SALIDA_INVALIDA = 2
-# La demo: la tarde de lluvia del 12/03 (3 revisiones con avisos y el resumen del día).
-DESDE_DEMO = "2024-03-12T17"
-HASTA_DEMO = "2024-03-12T22"
-FECHA_DEMO = "2024-03-12"
+# La demo: la tarde de lluvia del 28/03 (3 revisiones con avisos y el resumen del día).
+DESDE_DEMO = "2024-03-28T17"
+HASTA_DEMO = "2024-03-28T22"
+FECHA_DEMO = "2024-03-28"
 MENSAJES_DE_LA_DEMO = 4
 # Una sola revisión con avisos de las 14 zonas, para `revisar` en repetición.
 EN_REPETICION = {"MODO": "repeticion", "FECHA_REPETICION": "2024-03-12T19"}

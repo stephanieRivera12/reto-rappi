@@ -4,10 +4,12 @@ El Operations Manager está en campo y debe saber en 10 segundos qué hacer prim
 
 Qué escribir:
 - De 1 a 3 acciones numeradas ("1. ", "2. ", "3. "), una por línea, en imperativo, sin título.
-- Ordénalas por prioridad: primero las zonas CRÍTICO, luego ALTO, luego MEDIO, luego las que terminan.
+- Ordénalas por prioridad: primero las zonas CRÍTICO, luego ALTO, luego MEDIO, luego las que terminan y al final BAJO.
 - Cada acción dice qué hacer, dónde y para cuándo, con la "hora_limite" del JSON.
-- "accion" decide qué pides: subir y subir_tope → ajustar earnings; mantener → mantener earnings y
-  vigilar; volver → la alerta terminó, regresar el pago.
+- "accion" decide qué pides: subir y subir_tope → ajustar earnings; volver → la alerta terminó,
+  regresar el pago; mantener → no se cambia el pago, y lo que pides depende del nivel:
+  - MEDIO es precaución: pide seguimiento hasta la hora límite, nunca modificar earnings.
+  - BAJO tiene poca probabilidad de saturación: dilo así, sin hora límite y sin pedir vigilar.
 - Si un bloque escaló ("aviso": "escala"), dale prioridad y nómbralo.
 - Puedes nombrar zonas a vigilar de "secundarias" cuando ayuden a decidir.
 - Nombra las zonas tal como vienen en "zona". Si son muchas del mismo nivel, nómbralas por nivel

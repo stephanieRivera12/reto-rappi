@@ -20,6 +20,10 @@ FORMATO_RATIO = "{:.1f}"
 FORMATO_HORA = "%H:%M"
 FORMATO_FECHA = "%d/%m"
 
+PREFIJO_CIUDAD = "MTY_"
+GUION_BAJO = "_"
+ESPACIO = " "
+
 # Debajo de este número de horas parecidas el dato histórico es débil y se omite.
 MIN_HORAS_SIMILARES = 3
 
@@ -35,6 +39,11 @@ ETIQUETA_NIVEL = {
     NivelRiesgo.ALTO: "ALTO",
     NivelRiesgo.CRITICO: "CRÍTICO",
 }
+
+
+def nombre_visible(zona: str) -> str:
+    """El nombre de la zona como lo lee una persona: sin prefijo de ciudad ni guiones bajos."""
+    return zona.removeprefix(PREFIJO_CIUDAD).replace(GUION_BAJO, ESPACIO)
 
 
 def mxn(valor: Mxn) -> str:

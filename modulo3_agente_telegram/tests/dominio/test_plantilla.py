@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 from fabrica_avisos_agente import (
     SIN_CONTEXTO,
@@ -9,17 +11,9 @@ from fabrica_avisos_agente import (
 )
 
 from agente_telegram.dominio.intensidad import banda_de
-from agente_telegram.dominio.plantilla import plantilla, plantilla_resumen
+from agente_telegram.dominio.plantilla import accion_respaldo, plantilla, plantilla_resumen
 from agente_telegram.dominio.tipos import BandaLluvia
 from motor_alertas.dominio.tipos import MmPorHora, NivelRiesgo, TipoAviso
-
-EJEMPLO_SPEC = (
-    "🔴 ALTO · Santiago · lluvia moderada\n"
-    "Sube earnings de 55 a 78 MXN antes de las 19:30\n"
-    "Lluvia 7.2 mm/h en 2 h · ratio ~1.9 (se saturó en 6 de 8 horas parecidas de marzo)\n"
-    "Vigila: Carretera Nacional, Santa Catarina"
-)
-
 
 @pytest.mark.parametrize(
     ("mm", "banda"),
@@ -41,65 +35,106 @@ def test_banda_de_limites(mm, banda):
 def test_la_banda_coincide_con_los_mm_que_se_imprimen():
     texto = _texto(aviso(mm=2.46))
 
-    assert "lluvia moderada" in texto
-    assert "Lluvia 2.5 mm/h" in texto
+    assert texto.splitlines()[1] == "Actualización 17:00 · lluvia moderada · 2.5 mm/h · 1 zona"
 
 
-def _texto(*avisos, contexto=None):
-    return plantilla(grupo(*avisos), contexto or contexto_santiago())
+PROXIMA = datetime(2026, 3, 12, 18, 0)
 
 
-def test_plantilla_alto_igual_al_ejemplo_del_spec():
-    assert _texto(aviso()) == EJEMPLO_SPEC
+def _texto(*avisos):
+    return plantilla(grupo(*avisos), PROXIMA)
 
 
-def test_plantilla_escala_dice_el_nivel_anterior():
-    texto = _texto(aviso(tipo=TipoAviso.ESCALA, nivel_anterior=NivelRiesgo.MEDIO))
+EJEMPLO_POR_NIVEL = """🚨 ALERTA OPERATIVA | MONTERREY
+Actualización 17:00 · lluvia fuerte · hasta 7.9 mm/h · 5 zonas
 
-    assert texto.splitlines()[0] == "🔴 ALTO (antes MEDIO) · Santiago · lluvia moderada"
+🔴 CRÍTICO — 1 zona
+```
+Zona      Earnings  Ratio
+Santiago  79 → 97   3.4
+```
+⏰ Ajusta antes de las 19:30
+
+🟠 ALTO — 2 zonas
+```
+Zona             Earnings  Ratio
+Centro           64 → 72   2.1
+Apodaca Huinalá  55 → 80   2.3
+```
+⏰ Ajusta antes de las 19:30
+
+🟡 MEDIO — 1 zona
+```
+Zona   Earnings  Ratio
+La Fe  55        1.8
+```
+👀 Mantén y vigila hasta las 19:30
+
+✅ TERMINAN — 1 zona
+```
+Zona      Earnings
+Escobedo  78 → 55
+```
+
+⚠️ CAMBIOS RELEVANTES
+• Santiago: ALTO → CRÍTICO
+
+📌 ACCIÓN DE OPERACIONES
+1. Ajusta las zonas CRÍTICO antes de las 19:30.
+2. Ajusta las zonas ALTO antes de las 19:30.
+3. Vigila las zonas MEDIO hasta las 19:30.
+
+Próxima evaluación 18:00"""
 
 
-def test_plantilla_critico_dice_tope():
-    texto = _texto(aviso(nivel=NivelRiesgo.CRITICO, pago_a=97, mm=9.0))
+def test_plantilla_agrupa_por_nivel_con_tabla_cambios_y_accion():
+    texto = _texto(
+        aviso(zona="Centro", tipo=TipoAviso.SUBE, mm=7.9, ratio=2.1, pago_de=64, pago_a=72),
+        aviso(
+            tipo=TipoAviso.ESCALA, nivel=NivelRiesgo.CRITICO, nivel_anterior=NivelRiesgo.ALTO,
+            mm=7.9, ratio=3.4, pago_de=79, pago_a=97,
+        ),
+        aviso(zona="MTY_Apodaca_Huinalá", mm=2.9, ratio=2.3, pago_a=80),
+        aviso(zona="La Fe", nivel=NivelRiesgo.MEDIO, mm=2.9, ratio=1.8, pago_a=None),
+        aviso(zona="Escobedo", tipo=TipoAviso.CIERRA, mm=0.0, pago_de=78, pago_a=55),
+    )
 
-    lineas = texto.splitlines()
-    assert lineas[0] == "🚨 CRÍTICO · Santiago · lluvia fuerte"
-    assert lineas[1] == "Sube earnings de 55 a 97 MXN (tope) antes de las 19:30"
-
-
-def test_plantilla_medio_mantiene_y_vigila():
-    texto = _texto(aviso(nivel=NivelRiesgo.MEDIO, pago_a=None))
-
-    lineas = texto.splitlines()
-    assert lineas[0].startswith("🟡 MEDIO · Santiago")
-    assert lineas[1] == "Mantén earnings en 55 MXN y vigila hasta las 19:30"
-
-
-def test_plantilla_cierra_en_un_renglon():
-    texto = _texto(aviso(tipo=TipoAviso.CIERRA, pago_de=78, pago_a=55))
-
-    assert texto == "✅ Termina · Santiago — vuelve earnings de 78 a 55 MXN"
+    assert texto == EJEMPLO_POR_NIVEL
 
 
-def test_plantilla_sin_eventos_omite_el_parentesis():
-    texto = _texto(aviso(horizonte_h=1), contexto=SIN_CONTEXTO)
+def test_plantilla_con_la_misma_lluvia_no_dice_hasta_ni_cambios():
+    texto = _texto(aviso(zona="Centro", mm=2.9), aviso(mm=2.9))
 
-    assert texto.splitlines()[2] == "Lluvia 7.2 mm/h en 1 h · ratio ~1.9"
-
-
-def test_plantilla_sin_secundarias_omite_vigila():
-    texto = _texto(aviso(secundarias=()))
-
-    assert len(texto.splitlines()) == 3
-    assert "Vigila" not in texto
+    assert texto.splitlines()[1] == "Actualización 17:00 · lluvia moderada · 2.9 mm/h · 2 zonas"
+    assert "CAMBIOS RELEVANTES" not in texto
 
 
-def test_plantilla_catorce_zonas_tiene_catorce_bloques():
-    avisos = [aviso(zona=f"Zona {i}", secundarias=()) for i in range(14)]
+def test_plantilla_separa_un_nivel_con_horas_limite_distintas():
+    texto = _texto(aviso(zona="Centro"), aviso(minutos_para_actuar=30))
 
-    texto = _texto(*avisos, contexto=SIN_CONTEXTO)
+    assert texto.count("🟠 ALTO — 1 zona") == 2
+    assert texto.index("⏰ Ajusta antes de las 17:30") < texto.index("⏰ Ajusta antes de las 19:30")
 
-    assert len(texto.split("\n\n")) == 14
+
+def test_plantilla_solo_cierres_no_tiene_lluvia_ni_niveles():
+    texto = _texto(aviso(tipo=TipoAviso.CIERRA, mm=0.0, pago_de=78, pago_a=55))
+
+    assert texto.splitlines()[1] == "Actualización 17:00 · 1 zona"
+    assert "1. Regresa los earnings de las zonas que terminan." in texto
+
+
+def test_accion_de_respaldo_tiene_a_lo_mas_tres_puntos():
+    niveles = (NivelRiesgo.CRITICO, NivelRiesgo.ALTO, NivelRiesgo.MEDIO)
+    avisos = [aviso(zona=n.name, nivel=n, pago_a=None if n is NivelRiesgo.MEDIO else 90) for n in niveles]
+    avisos.append(aviso(zona="Escobedo", tipo=TipoAviso.CIERRA, pago_de=78, pago_a=55))
+
+    accion = accion_respaldo(grupo(*avisos))
+
+    assert accion.splitlines() == [
+        "1. Ajusta las zonas CRÍTICO antes de las 19:30.",
+        "2. Ajusta las zonas ALTO antes de las 19:30.",
+        "3. Vigila las zonas MEDIO hasta las 19:30.",
+    ]
 
 
 def test_plantilla_resumen_repeticion():

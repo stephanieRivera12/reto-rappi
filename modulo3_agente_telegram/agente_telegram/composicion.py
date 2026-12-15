@@ -38,6 +38,7 @@ from motor_alertas.adaptadores.sqlite.bandeja import SqliteBandejaSalida
 from motor_alertas.adaptadores.sqlite.referencia import SqliteReferencia
 from motor_alertas.aplicacion.preparar_base import PrepararBase
 from motor_alertas.composicion import Servicio, configurar_logging, construir_servicio, reloj_por_defecto
+from motor_alertas.dominio.proyeccion import UNA_HORA
 from motor_alertas.dominio.tipos import Modo, ResumenPreparacion
 from motor_alertas.puertos import BandejaSalida, Reloj
 
@@ -51,6 +52,8 @@ NIVEL_BIBLIOTECAS = logging.ERROR
 # La bandeja del Módulo 2 reserva lo que entrega; una reserva ya caducada solo lee, sin quitarle los
 # avisos al siguiente proceso que despache.
 RESERVA_SOLO_LECTURA = timedelta(0)
+# `repetir` del Módulo 2 revisa una vez por hora del rango.
+PASO_REPETICION = UNA_HORA
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +146,13 @@ def _compartidos(config: Configuracion, reloj: Reloj) -> _Compartidos:
     )
 
 
+def frecuencia_de_revision(config: Configuracion) -> timedelta:
+    """Cada cuánto revisa el motor: la repetición avanza de hora en hora; en vivo, `FRECUENCIA_MIN`."""
+    if config.modo is Modo.REPETICION:
+        return PASO_REPETICION
+    return timedelta(minutes=config.frecuencia_min)
+
+
 def construir_agente(
     config: Configuracion, config_agente: ConfiguracionAgente, reloj: Reloj | None = None
 ) -> Agente:
@@ -163,6 +173,7 @@ def construir_agente(
             bitacora=compartidos.bitacora,
             reloj=compartidos.reloj,
             ventana=config_agente.ventana_memoria,
+            frecuencia=frecuencia_de_revision(config),
         )
     )
     resumir = ResumirDia(

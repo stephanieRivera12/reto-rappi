@@ -13,6 +13,7 @@ from agente_telegram.dominio.formato import (
     intensidad,
     mm,
     mxn,
+    nombre_visible,
     ratio,
     total_falsos_positivos,
     total_saturaron,
@@ -32,7 +33,7 @@ def datos_alerta(grupo: GrupoAvisos, contexto: ContextoGrupo) -> Datos:
 
 def _bloque_cierra(aviso: Aviso) -> Datos:
     return {
-        "zona": aviso.zona,
+        "zona": nombre_visible(aviso.zona),
         "aviso": aviso.tipo.value,
         "nivel": ETIQUETA_NIVEL[aviso.nivel],
         "accion": accion_de(aviso).value,
@@ -52,13 +53,13 @@ def _bloque(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> Datos:
         "horizonte_h": str(aviso.horizonte_h),
         "ratio": ratio(aviso.ratio),
         "historico": _historico(contexto, aviso),
-        "secundarias": list(aviso.secundarias),
+        "secundarias": [nombre_visible(zona) for zona in aviso.secundarias],
     }
 
 
 def _campos_comunes(aviso: Aviso) -> Datos:
     return {
-        "zona": aviso.zona,
+        "zona": nombre_visible(aviso.zona),
         "aviso": aviso.tipo.value,
         "nivel": ETIQUETA_NIVEL[aviso.nivel],
         "nivel_anterior": _etiqueta_o_none(aviso.nivel_anterior),

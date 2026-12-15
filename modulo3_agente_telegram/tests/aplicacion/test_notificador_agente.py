@@ -7,9 +7,9 @@ from agente_telegram.aplicacion.notificador_agente import (
     DependenciasAgente,
     NotificadorAgente,
 )
-from agente_telegram.dominio.cifras import cifras_esperadas
+from agente_telegram.dominio.cifras import cifras_accion, cifras_esperadas
 from agente_telegram.dominio.datos_llm import datos_alerta
-from agente_telegram.dominio.plantilla import plantilla
+from agente_telegram.dominio.plantilla import mensaje_alerta, plantilla
 from agente_telegram.dominio.tipos import (
     ContextoGrupo,
     EnvioCanal,
@@ -40,6 +40,8 @@ from motor_alertas.puertos import NotificacionFallida
 
 AHORA = datetime(2026, 3, 12, 17, 5)
 VENTANA = timedelta(minutes=90)
+FRECUENCIA = timedelta(minutes=60)
+PROXIMA = REVISION + FRECUENCIA
 MODELO = NombreModelo("modelo-prueba")
 SIMILARES_SANTIAGO = EventosSimilares(8, 6, Ratio(2.0))
 
@@ -49,7 +51,7 @@ def redaccion(texto: str) -> Redaccion:
 
 
 def texto_valido(g, contexto) -> str:
-    return " ".join(c.texto for c in cifras_esperadas(g, contexto))
+    return " ".join(c.texto for c in cifras_accion(g, contexto))
 
 
 TEXTO_INVENTADO = "Sube a 999 MXN ya"
@@ -79,6 +81,7 @@ class Escenario:
                 bitacora=self.bitacora,
                 reloj=RelojFijoAgente(AHORA),
                 ventana=VENTANA,
+                frecuencia=FRECUENCIA,
             )
         )
 
@@ -86,7 +89,10 @@ class Escenario:
         return texto_valido(self.grupo, self.contexto)
 
     def plantilla(self) -> str:
-        return plantilla(self.grupo, self.contexto)
+        return plantilla(self.grupo, PROXIMA)
+
+    def con_accion(self, accion: str) -> TextoMensaje:
+        return mensaje_alerta(self.grupo, accion, PROXIMA)
 
     def enviar(self) -> None:
         self.notificador.enviar(self.grupo)
@@ -98,10 +104,26 @@ class Escenario:
 def test_llm_valido_publica_el_texto_del_llm():
     e = Escenario(lambda v: [redaccion(v)])
     e.enviar()
-    assert e.canal.publicados == [TextoMensaje(e.valido())]
+    assert e.canal.publicados == [e.con_accion(e.valido())]
     assert e.alucinaciones.guardadas == []
     assert e.origen_anotado() is OrigenTexto.LLM
     assert e.bitacora.nombres() == ["enviado"]
+
+
+def test_la_accion_del_llm_va_dentro_del_mensaje_armado_por_el_codigo():
+    e = Escenario(lambda v: [redaccion("1. Ajusta Santiago antes de las 19:30.")])
+    e.enviar()
+    publicado = e.canal.publicados[0]
+    assert "🟠 ALTO — 1 zona" in publicado
+    assert "📌 ACCIÓN DE OPERACIONES\n1. Ajusta Santiago antes de las 19:30." in publicado
+    assert publicado.endswith("Próxima evaluación 18:00")
+
+
+def test_la_accion_del_llm_no_puede_abrir_un_bloque_monoespaciado():
+    e = Escenario(lambda v: [redaccion("```\n1. Ajusta Santiago.\n```")])
+    e.enviar()
+    assert "📌 ACCIÓN DE OPERACIONES\n1. Ajusta Santiago." in e.canal.publicados[0]
+    assert e.canal.publicados[0].count("```") == 2
 
 
 def test_alucina_y_corrige_publica_llm_corregido():
@@ -110,7 +132,7 @@ def test_alucina_y_corrige_publica_llm_corregido():
     assert [a.intento for a in e.alucinaciones.guardadas] == [1]
     assert e.redactor.solicitudes[0].correccion is None
     assert e.redactor.solicitudes[1].correccion is not None
-    assert e.canal.publicados == [TextoMensaje(e.valido())]
+    assert e.canal.publicados == [e.con_accion(e.valido())]
     assert e.origen_anotado() is OrigenTexto.LLM_CORREGIDO
     assert e.bitacora.nombres() == ["alucinacion", "enviado"]
 

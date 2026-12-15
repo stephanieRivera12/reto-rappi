@@ -1,106 +1,213 @@
-"""Texto de respaldo: bloques de 10 segundos y resumen diario."""
+"""Texto de respaldo: alerta agrupada por nivel y resumen diario."""
 
 from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
 
 from agente_telegram.dominio.formato import (
     ETIQUETA_NIVEL,
+    ICONO_NIVEL,
+    ORDEN_NIVEL,
     AccionAviso,
     accion_de,
-    ICONO_NIVEL,
     cierra,
     fecha,
     hora,
     hora_limite,
-    historico_de,
     intensidad,
     mm,
     mxn,
+    nombre_visible,
     ratio,
     total_falsos_positivos,
     total_saturaron,
 )
-from agente_telegram.dominio.tipos import (
-    ContextoGrupo,
-    EventosSimilares,
-    ImpactoAlerta,
-    ImpactoDia,
-    TextoMensaje,
-)
-from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, TipoAviso
+from agente_telegram.dominio.tabla import MARCA_MONOESPACIO, tabla
+from agente_telegram.dominio.tipos import ImpactoAlerta, ImpactoDia, TextoMensaje
+from motor_alertas.dominio.tipos import Aviso, GrupoAvisos, NivelRiesgo, TipoAviso
 
 SEPARADOR_BLOQUES = "\n\n"
 SEPARADOR_LINEAS = "\n"
-MES_HISTORICO = "marzo"
 ETIQUETA_FALSO_POSITIVO = "falso positivo"
 SEPARADOR_PARTES = " · "
 
+ENCABEZADO = "🚨 ALERTA OPERATIVA | MONTERREY"
+TITULO_CAMBIOS = "⚠️ CAMBIOS RELEVANTES"
+TITULO_ACCION = "📌 ACCIÓN DE OPERACIONES"
+FORMATO_TITULO_TERMINAN = "✅ TERMINAN — {zonas}"
+COLUMNAS_NIVEL = ("Zona", "Earnings", "Ratio")
+COLUMNAS_TERMINAN = ("Zona", "Earnings")
+FLECHA = " → "
+VINETA = "• "
+MAXIMO_ACCIONES = 3
+ACCION_TERMINAN = "Regresa los earnings de las zonas que terminan."
+FORMATO_ACTUALIZACION = "Actualización {hora}"
+FORMATO_PROXIMA = "Próxima evaluación {hora}"
+FORMATO_LLUVIA = "lluvia {intensidad}"
+FORMATO_MM = "{hasta}{mm} mm/h"
+PREFIJO_HASTA = "hasta "
+FORMATO_ZONA = "{total} zona"
+FORMATO_ZONAS = "{total} zonas"
+FORMATO_TITULO_SECCION = "{icono} {nivel} — {zonas}"
+FORMATO_PIE_VIGILA = "👀 Mantén y vigila hasta las {hora}"
+FORMATO_PIE_AJUSTA = "⏰ Ajusta antes de las {hora}"
+FORMATO_ACCION_VIGILA = "Vigila las zonas {nivel} hasta las {hora}."
+FORMATO_ACCION_AJUSTA = "Ajusta las zonas {nivel} antes de las {hora}."
+FORMATO_NUMERADA = "{numero}. {accion}"
+FORMATO_CAMBIO = "{vineta}{zona}: {antes}{flecha}{ahora}"
+PRIMER_NUMERO = 1
 
-def plantilla(grupo: GrupoAvisos, contexto: ContextoGrupo) -> TextoMensaje:
-    bloques = (
-        _bloque(grupo, pendiente.aviso, contexto) for pendiente in grupo.avisos
+
+@dataclass(frozen=True, slots=True)
+class _ClaveSeccion:
+    """Zonas con el mismo nivel y la misma hora límite van juntas."""
+
+    nivel: NivelRiesgo
+    limite: datetime
+
+    @property
+    def orden(self) -> tuple[int, datetime]:
+        """La más grave primero; en el mismo nivel, la hora límite más próxima primero."""
+        return -ORDEN_NIVEL[self.nivel], self.limite
+
+
+@dataclass(frozen=True, slots=True)
+class _Seccion:
+    nivel: NivelRiesgo
+    limite: datetime
+    avisos: tuple[Aviso, ...]
+
+    @property
+    def mantiene(self) -> bool:
+        return accion_de(self.avisos[0]) is AccionAviso.MANTENER
+
+
+def plantilla(grupo: GrupoAvisos, proxima: datetime) -> TextoMensaje:
+    """El mensaje completo con la acción de respaldo (sin LLM)."""
+    return mensaje_alerta(grupo, accion_respaldo(grupo), proxima)
+
+
+def mensaje_alerta(grupo: GrupoAvisos, accion: str, proxima: datetime) -> TextoMensaje:
+    """Cuerpo con cifras exactas, la acción (del LLM o de respaldo) y la próxima evaluación.
+
+    Tres parámetros: el grupo, el texto de la acción y la hora de la próxima evaluación vienen de
+    fuentes distintas (motor, LLM o respaldo, configuración).
+    """
+    partes = (
+        _encabezado(grupo),
+        *(_texto_seccion(s) for s in _secciones(grupo)),
+        _terminan(grupo),
+        _cambios(grupo),
+        f"{TITULO_ACCION}{SEPARADOR_LINEAS}{_sin_marcas(accion)}",
+        FORMATO_PROXIMA.format(hora=hora(proxima)),
     )
-    return TextoMensaje(SEPARADOR_BLOQUES.join(bloques))
+    return TextoMensaje(SEPARADOR_BLOQUES.join(parte for parte in partes if parte))
 
 
-def _bloque(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> str:
-    if cierra(aviso):
-        return _renglon_cierre(aviso)
-    limite = hora(hora_limite(grupo.revision_en, aviso))
-    lineas = (
-        _titulo(aviso),
-        _accion(aviso, limite),
-        _lluvia(aviso, historico_de(contexto, aviso)),
-        _vigila(aviso),
+def _sin_marcas(accion: str) -> str:
+    """La acción viene del LLM: no puede abrir ni cerrar un bloque monoespaciado."""
+    lineas = (linea for linea in accion.split(SEPARADOR_LINEAS) if MARCA_MONOESPACIO not in linea)
+    return SEPARADOR_LINEAS.join(lineas)
+
+
+def accion_respaldo(grupo: GrupoAvisos) -> str:
+    """Hasta tres acciones numeradas, de la sección más grave a la menos grave."""
+    terminan = (ACCION_TERMINAN,) if _cierres(grupo) else ()
+    acciones = (*(_accion_seccion(s) for s in _secciones(grupo)), *terminan)
+    return SEPARADOR_LINEAS.join(
+        FORMATO_NUMERADA.format(numero=numero, accion=accion)
+        for numero, accion in enumerate(acciones[:MAXIMO_ACCIONES], start=PRIMER_NUMERO)
     )
-    return SEPARADOR_LINEAS.join(linea for linea in lineas if linea)
 
 
-def _renglon_cierre(aviso: Aviso) -> str:
+def _vigentes(grupo: GrupoAvisos) -> tuple[Aviso, ...]:
+    return tuple(p.aviso for p in grupo.avisos if not cierra(p.aviso))
+
+
+def _cierres(grupo: GrupoAvisos) -> tuple[Aviso, ...]:
+    return tuple(p.aviso for p in grupo.avisos if cierra(p.aviso))
+
+
+def _encabezado(grupo: GrupoAvisos) -> str:
+    total = len(grupo.avisos)
+    actualizacion = FORMATO_ACTUALIZACION.format(hora=hora(grupo.revision_en))
+    partes = (actualizacion, *_lluvia(_vigentes(grupo)), _zonas(total))
+    return f"{ENCABEZADO}{SEPARADOR_LINEAS}{SEPARADOR_PARTES.join(partes)}"
+
+
+def _lluvia(avisos: tuple[Aviso, ...]) -> tuple[str, ...]:
+    """Intensidad y mm/h de la zona con más lluvia; "hasta" si las zonas difieren."""
+    con_lluvia = [a for a in avisos if intensidad(a)]
+    if not con_lluvia:
+        return ()
+    mayor = max(con_lluvia, key=lambda a: a.mm)
+    hasta = PREFIJO_HASTA if len({mm(a.mm) for a in con_lluvia}) > 1 else ""
     return (
-        f"✅ Termina · {aviso.zona} — vuelve earnings de "
-        f"{mxn(aviso.pago_de)} a {mxn(aviso.pago_a)} MXN"
+        FORMATO_LLUVIA.format(intensidad=intensidad(mayor)),
+        FORMATO_MM.format(hasta=hasta, mm=mm(mayor.mm)),
     )
 
 
-def _titulo(aviso: Aviso) -> str:
-    etiqueta = ETIQUETA_NIVEL[aviso.nivel]
-    if aviso.tipo is TipoAviso.ESCALA and aviso.nivel_anterior is not None:
-        etiqueta += f" (antes {ETIQUETA_NIVEL[aviso.nivel_anterior]})"
-    partes = [f"{ICONO_NIVEL[aviso.nivel]} {etiqueta}", aviso.zona]
-    palabra = intensidad(aviso)
-    if palabra:
-        partes.append(f"lluvia {palabra}")
-    return SEPARADOR_PARTES.join(partes)
+def _zonas(total: int) -> str:
+    return (FORMATO_ZONA if total == 1 else FORMATO_ZONAS).format(total=total)
 
 
-def _accion(aviso: Aviso, limite: str) -> str:
-    accion = accion_de(aviso)
-    if accion is AccionAviso.MANTENER:
-        return f"Mantén earnings en {mxn(aviso.pago_de)} MXN y vigila hasta las {limite}"
-    tope = " (tope)" if accion is AccionAviso.SUBIR_TOPE else ""
-    return (
-        f"Sube earnings de {mxn(aviso.pago_de)} a {mxn(aviso.pago_a)} MXN{tope} "
-        f"antes de las {limite}"
+def _secciones(grupo: GrupoAvisos) -> tuple[_Seccion, ...]:
+    claves = sorted({_clave(grupo, a) for a in _vigentes(grupo)}, key=lambda c: c.orden)
+    return tuple(_Seccion(c.nivel, c.limite, _de_la_clave(grupo, c)) for c in claves)
+
+
+def _clave(grupo: GrupoAvisos, aviso: Aviso) -> _ClaveSeccion:
+    return _ClaveSeccion(aviso.nivel, hora_limite(grupo.revision_en, aviso))
+
+
+def _de_la_clave(grupo: GrupoAvisos, clave: _ClaveSeccion) -> tuple[Aviso, ...]:
+    return tuple(a for a in _vigentes(grupo) if _clave(grupo, a) == clave)
+
+
+def _texto_seccion(seccion: _Seccion) -> str:
+    titulo = FORMATO_TITULO_SECCION.format(
+        icono=ICONO_NIVEL[seccion.nivel],
+        nivel=ETIQUETA_NIVEL[seccion.nivel],
+        zonas=_zonas(len(seccion.avisos)),
     )
+    filas = tuple((nombre_visible(a.zona), _earnings(a), ratio(a.ratio)) for a in seccion.avisos)
+    pie = (FORMATO_PIE_VIGILA if seccion.mantiene else FORMATO_PIE_AJUSTA).format(hora=hora(seccion.limite))
+    return SEPARADOR_LINEAS.join((titulo, tabla(COLUMNAS_NIVEL, filas), pie))
 
 
-def _lluvia(aviso: Aviso, eventos: EventosSimilares | None) -> str:
-    base = (
-        f"Lluvia {mm(aviso.mm)} mm/h en {aviso.horizonte_h} h"
-        f"{SEPARADOR_PARTES}ratio ~{ratio(aviso.ratio)}"
-    )
-    if eventos is None:
-        return base
-    return (
-        f"{base} (se saturó en {eventos.horas_saturadas} de "
-        f"{eventos.horas_parecidas} horas parecidas de {MES_HISTORICO})"
-    )
+def _earnings(aviso: Aviso) -> str:
+    if not accion_de(aviso).muestra_pago_a:
+        return mxn(aviso.pago_de)
+    return f"{mxn(aviso.pago_de)}{FLECHA}{mxn(aviso.pago_a)}"
 
 
-def _vigila(aviso: Aviso) -> str:
-    if not aviso.secundarias:
+def _terminan(grupo: GrupoAvisos) -> str:
+    cierres = _cierres(grupo)
+    if not cierres:
         return ""
-    return "Vigila: " + ", ".join(aviso.secundarias)
+    filas = tuple((nombre_visible(a.zona), _earnings(a)) for a in cierres)
+    titulo = FORMATO_TITULO_TERMINAN.format(zonas=_zonas(len(cierres)))
+    return SEPARADOR_LINEAS.join((titulo, tabla(COLUMNAS_TERMINAN, filas)))
+
+
+def _cambios(grupo: GrupoAvisos) -> str:
+    escaladas = [a for a in _vigentes(grupo) if a.tipo is TipoAviso.ESCALA and a.nivel_anterior]
+    if not escaladas:
+        return ""
+    lineas = (
+        FORMATO_CAMBIO.format(
+            vineta=VINETA, zona=nombre_visible(a.zona), flecha=FLECHA,
+            antes=ETIQUETA_NIVEL[a.nivel_anterior], ahora=ETIQUETA_NIVEL[a.nivel],
+        )
+        for a in escaladas
+    )
+    return SEPARADOR_LINEAS.join((TITULO_CAMBIOS, *lineas))
+
+
+def _accion_seccion(seccion: _Seccion) -> str:
+    formato = FORMATO_ACCION_VIGILA if seccion.mantiene else FORMATO_ACCION_AJUSTA
+    return formato.format(nivel=ETIQUETA_NIVEL[seccion.nivel], hora=hora(seccion.limite))
 
 
 def plantilla_resumen(impacto: ImpactoDia) -> TextoMensaje:

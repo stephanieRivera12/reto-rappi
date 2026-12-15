@@ -19,6 +19,8 @@ from agente_telegram.dominio.tipos import (
 PATRON_NUMERO = re.compile(r"\d{1,2}/\d{1,2}|\d{1,2}:\d{2}|\d+(?:\.\d+)?")
 PATRON_MILES = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 PATRON_ESPACIOS = re.compile(r"\s+")
+# "1. Ajusta…": la numeración de una lista al inicio de línea no es una cifra.
+PATRON_NUMERACION = re.compile(r"^\s*\d+\.\s", re.MULTILINE)
 PATRON_DECIMALES_CERO = re.compile(r"(\d+)\.0+")
 NIVEL_CRITICO_SIN_ACENTO = "CRITICO"
 NIVEL_CRITICO = "CRÍTICO"
@@ -77,7 +79,8 @@ def solicitud_corregida(
 
 
 def _normalizar(texto: str) -> str:
-    sin_pesos = texto.replace(SIGNO_PESOS, "")
+    sin_numeracion = PATRON_NUMERACION.sub("", texto)
+    sin_pesos = sin_numeracion.replace(SIGNO_PESOS, "")
     sin_miles = PATRON_MILES.sub("", sin_pesos)
     con_acento = sin_miles.replace(NIVEL_CRITICO_SIN_ACENTO, NIVEL_CRITICO)
     return PATRON_ESPACIOS.sub(" ", con_acento).strip()

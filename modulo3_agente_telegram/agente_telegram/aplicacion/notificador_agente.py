@@ -3,10 +3,10 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from agente_telegram.dominio.cifras import cifras_esperadas
+from agente_telegram.dominio.cifras import cifras_accion
 from agente_telegram.dominio.datos_llm import datos_alerta
 from agente_telegram.dominio.memoria import filtrar_por_memoria
-from agente_telegram.dominio.plantilla import plantilla
+from agente_telegram.dominio.plantilla import accion_respaldo, mensaje_alerta
 from agente_telegram.dominio.tipos import (
     Alucinacion,
     ContextoGrupo,
@@ -55,6 +55,7 @@ class DependenciasAgente:
     bitacora: BitacoraAgente
     reloj: Reloj
     ventana: timedelta
+    frecuencia: timedelta  # entre revisiones: da la hora de la próxima evaluación
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,10 +108,11 @@ class NotificadorAgente:
             return
         contexto = self._contexto(pendientes)
         respaldo = RespaldoRedaccion(
-            plantilla(pendientes, contexto), pendientes.revision_en, _zonas(pendientes.avisos)
+            TextoMensaje(accion_respaldo(pendientes)), pendientes.revision_en, _zonas(pendientes.avisos)
         )
         redactado = self._redactar(_solicitud(pendientes, contexto), respaldo)
-        id_mensaje = self._publicar(redactado.texto)
+        proxima = pendientes.revision_en + self._d.frecuencia
+        id_mensaje = self._publicar(mensaje_alerta(pendientes, redactado.texto, proxima))
         self._d.memoria.anotar(self._envios(pendientes, redactado.origen, id_mensaje))
         self._anotar_enviado(pendientes, redactado, id_mensaje)
 
@@ -225,7 +227,7 @@ class _Intento:
 
 def _solicitud(grupo: GrupoAvisos, contexto: ContextoGrupo) -> SolicitudRedaccion:
     return SolicitudRedaccion(
-        TipoSolicitud.ALERTA, datos_alerta(grupo, contexto), cifras_esperadas(grupo, contexto)
+        TipoSolicitud.ALERTA, datos_alerta(grupo, contexto), cifras_accion(grupo, contexto)
     )
 
 

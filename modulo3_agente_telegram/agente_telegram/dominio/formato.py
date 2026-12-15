@@ -28,10 +28,17 @@ ESPACIO = " "
 MIN_HORAS_SIMILARES = 3
 
 ICONO_NIVEL = {
-    NivelRiesgo.BAJO: "⚪",
+    NivelRiesgo.BAJO: "🟢",
     NivelRiesgo.MEDIO: "🟡",
-    NivelRiesgo.ALTO: "🔴",
-    NivelRiesgo.CRITICO: "🚨",
+    NivelRiesgo.ALTO: "🟠",
+    NivelRiesgo.CRITICO: "🔴",
+}
+# Gravedad para ordenar las secciones: la más alta primero.
+ORDEN_NIVEL = {
+    NivelRiesgo.BAJO: 0,
+    NivelRiesgo.MEDIO: 1,
+    NivelRiesgo.ALTO: 2,
+    NivelRiesgo.CRITICO: 3,
 }
 ETIQUETA_NIVEL = {
     NivelRiesgo.BAJO: "BAJO",

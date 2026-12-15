@@ -36,6 +36,7 @@ from motor_alertas.dominio.tipos import MmPorHora, Modo, NivelRiesgo, Ratio
 HOY = date(2026, 3, 12)
 HORA_RESUMEN = 21
 HORA_ALERTA = datetime(2026, 3, 12, 19, 0)
+FRECUENCIA = timedelta(minutes=60)
 VENTANA = timedelta(minutes=90)
 MODELO = NombreModelo("modelo-prueba")
 ALERTA = AlertaDelDia(SANTIAGO, HORA_ALERTA, NivelRiesgo.ALTO, MmPorHora(7.2), Ratio(1.9))
@@ -65,7 +66,7 @@ class Escenario:
             DependenciasAgente(
                 redactor=self.redactor, canal=self.canal, alucinaciones=AlucinacionesEnLista(),
                 memoria=self.memoria, similares=SimilaresFijos(), bitacora=self.bitacora,
-                reloj=reloj, ventana=VENTANA,
+                reloj=reloj, ventana=VENTANA, frecuencia=FRECUENCIA,
             )
         )
         self.resumir = ResumirDia(

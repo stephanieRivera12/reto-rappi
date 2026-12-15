@@ -1,6 +1,7 @@
 """Cifras que el texto del LLM debe respetar (las usa `verificar`)."""
 
 from collections.abc import Iterable
+from dataclasses import replace
 
 from agente_telegram.dominio.formato import (
     ETIQUETA_NIVEL,
@@ -13,6 +14,7 @@ from agente_telegram.dominio.formato import (
     intensidad,
     mm,
     mxn,
+    nombre_visible,
     ratio,
     total_falsos_positivos,
     total_saturaron,
@@ -38,8 +40,13 @@ def cifras_esperadas(grupo: GrupoAvisos, contexto: ContextoGrupo) -> tuple[Cifra
     )
 
 
+def cifras_accion(grupo: GrupoAvisos, contexto: ContextoGrupo) -> tuple[Cifra, ...]:
+    """Lo que la acción del LLM puede nombrar: las cifras del grupo, ninguna obligatoria (la tabla ya las trae)."""
+    return tuple(replace(c, obligatoria=False) for c in cifras_esperadas(grupo, contexto))
+
+
 def _cifras_aviso(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) -> Iterable[Cifra]:
-    yield _obligatoria("zona", aviso.zona)
+    yield _obligatoria("zona", nombre_visible(aviso.zona))
     yield _obligatoria("pago_de", mxn(aviso.pago_de))
     if accion_de(aviso).muestra_pago_a:
         yield _obligatoria("pago_a", mxn(aviso.pago_a))
@@ -57,7 +64,7 @@ def _cifras_vigentes(grupo: GrupoAvisos, aviso: Aviso, contexto: ContextoGrupo) 
     yield _obligatoria("hora_limite", hora(hora_limite(grupo.revision_en, aviso)))
     if (palabra := intensidad(aviso)) is not None:
         yield _obligatoria("intensidad", palabra)
-    yield from (_obligatoria("secundaria", zona) for zona in aviso.secundarias)
+    yield from (_obligatoria("secundaria", nombre_visible(zona)) for zona in aviso.secundarias)
     yield _opcional("mm", mm(aviso.mm))
     yield _opcional("ratio", ratio(aviso.ratio))
     yield _opcional("horizonte_h", str(aviso.horizonte_h))

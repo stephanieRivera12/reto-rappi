@@ -8,8 +8,8 @@ from fabrica_avisos_agente import (
     impacto_dia,
 )
 
-from agente_telegram.dominio.cifras import cifras_esperadas, cifras_resumen
-from agente_telegram.dominio.plantilla import plantilla, plantilla_resumen
+from agente_telegram.dominio.cifras import cifras_accion, cifras_esperadas, cifras_resumen
+from agente_telegram.dominio.plantilla import accion_respaldo, plantilla_resumen
 from agente_telegram.dominio.tipos import (
     Cifra,
     Correccion,
@@ -53,10 +53,10 @@ def _casos_alerta():
 
 
 @pytest.mark.parametrize("nombre", list(_casos_alerta()))
-def test_texto_de_la_plantilla_es_valido(nombre):
+def test_la_accion_de_respaldo_es_valida(nombre):
     g, contexto = _casos_alerta()[nombre]
 
-    resultado = verificar(plantilla(g, contexto), cifras_esperadas(g, contexto))
+    resultado = verificar(TextoMensaje(accion_respaldo(g)), cifras_accion(g, contexto))
 
     assert resultado == ResultadoVerificacion((), ())
 
@@ -299,3 +299,15 @@ def test_nivel_de_cada_alerta_del_resumen_no_es_inventado():
     texto = plantilla_resumen(dia) + "\nLa alerta de Santiago fue CRÍTICO."
 
     assert verificar(TextoMensaje(texto), cifras_resumen(dia)).valido
+
+
+def test_la_numeracion_de_una_lista_no_es_cifra():
+    texto = "1. Ajusta Santiago antes de las 19:30.\n2. Vigila Carretera Nacional.\n3. Cuida el ratio de 1.9"
+
+    assert verificar(TextoMensaje(texto), _cifras_ligera_alto()).inventadas == ()
+
+
+def test_solo_se_ignora_la_numeracion_al_inicio_de_linea():
+    texto = "4 zonas suben. 7. a mitad de línea sí cuenta, igual que 7.5"
+
+    assert set(verificar(TextoMensaje(texto), _cifras_ligera_alto()).inventadas) == {"4", "7", "7.5"}

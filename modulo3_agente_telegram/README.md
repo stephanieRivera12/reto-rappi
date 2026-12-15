@@ -47,8 +47,9 @@ código solo ve `GEMINI_API_KEY`: para cambiar de proyecto se cambia la clave en
 adaptador pide `thinking_level="minimal"` para bajar latencia y costo, y ese parámetro solo existe
 desde Gemini 3 (Gemini 2.5 usa `thinking_budget` y rechazaría la llamada).
 
-> **TODO (antes de la demo):** confirmar en AI Studio el nombre exacto del modelo Flash vigente y
-> ponerlo en `GEMINI_MODELO`. El `.env.example` trae `gemini-3-flash-preview` como punto de partida.
+La corrida real del 14/12/2026 usó `gemini-3-flash-preview` (el del `.env.example`) y respondió bien.
+Hay versiones Flash más nuevas (3.5 a 3.8); cambiar de modelo es cambiar `GEMINI_MODELO` y volver a
+correr `probar` y `repetir`.
 
 ### Configurar el `.env`
 
@@ -165,20 +166,23 @@ combinación de zona, franja y banda tiene menos de 3 horas, el mensaje omite es
   `repetir` con Gemini, los tokens medios por alerta (por bloque de zona) son:
 
   ```bash
-  uv run python -c "import json; e=[x for x in map(json.loads, open('modulo2_motor_alertas/datos/repeticion.log')) if x.get('evento')=='enviado']; n=sum(len(x['zonas']) for x in e); print(sum(x['tokens_entrada'] for x in e)/n, sum(x['tokens_salida'] for x in e)/n)"
+  uv run python -c "import json; e=[x for x in map(json.loads, open('modulo2_motor_alertas/datos/repeticion.log')) if x.get('evento')=='enviado' and x.get('zonas')]; n=sum(len(x['zonas']) for x in e); print(sum(x['tokens_entrada'] for x in e)/n, sum(x['tokens_salida'] for x in e)/n)"
   ```
 
-  El precio por millón de tokens se consulta ese día en la página de precios de Gemini.
+  El precio por millón de tokens se consulta ese día en la página de precios de Gemini. El registro
+  se acumula entre corridas: para medir una sola, cuenta solo las líneas que añadió.
 
 | Dato | Valor |
 |---|---|
-| Tokens medios de entrada por alerta | *pendiente de completar tras la corrida real* |
-| Tokens medios de salida por alerta | *pendiente de completar tras la corrida real* |
-| Precio de entrada y de salida (USD por millón) | *pendiente de completar tras la corrida real (fecha de consulta del precio: —)* |
-| Costo por alerta | *pendiente de completar tras la corrida real* |
+| Modelo | `gemini-3-flash-preview` |
+| Tokens medios de entrada por alerta | 268 (10 725 en 40 bloques) |
+| Tokens medios de salida por alerta | 91 (3 634 en 40 bloques; incluye el razonamiento) |
+| Precio de entrada y de salida (USD por millón) | 0.50 y 3.00 (página de precios de Gemini, consultada el 14/12/2026) |
+| Costo por alerta | ≈ 0.0004 USD (268 × 0.50 + 91 × 3.00 = 407 / 1 000 000) |
 
-El diseño estima ~600 tokens de sistema más ~150 por zona de entrada y ~70 por zona de salida; la
-tabla debe llenarse con los tokens medidos, no con esta estimación.
+Medido en la corrida de `repetir` del 12/03 descrita en la sección 11; los tokens incluyen los dos
+borradores rechazados del mensaje de las 20:00. El resumen diario no guarda tokens en su evento,
+así que no entra en la tabla. El diseño estimaba ~150 tokens de entrada y ~70 de salida por zona.
 
 ## 7. Decisiones técnicas
 
@@ -286,19 +290,33 @@ publican en el grupo.
 
 ### Resultado de la demo con Gemini real
 
-> **Pendiente: corrida real.** Las pruebas automáticas usan un Gemini simulado; el prompt todavía
-> no se ha medido contra Gemini real. Tras llenar el `.env` con la clave del proyecto de
-> desarrollo, ejecutar:
->
-> ```bash
-> uv run pytest -m red modulo3_agente_telegram/tests/e2e/test_red.py -v
-> uv run python modulo3_agente_telegram/agente.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
-> # origen de cada texto (llm, llm_corregido, plantilla_alucinacion, plantilla_fallo_llm)
-> uv run python -c "import json, collections; e=[x for x in map(json.loads, open('modulo2_motor_alertas/datos/repeticion.log')) if x.get('evento') in ('enviado', 'resumen_enviado') and 'origen_texto' in x]; print(len(e), 'mensajes', collections.Counter(x['origen_texto'] for x in e))"
-> # alucinaciones: intento, zonas, cifras que faltaron y que sobraron
-> uv run python -c "import sqlite3; [print(f) for f in sqlite3.connect('modulo2_motor_alertas/datos/repeticion.db').execute('SELECT intento, zonas_json, faltantes_json, inventadas_json FROM alucinaciones')]"
-> ```
->
-> Si la mayoría de los 4 mensajes (3 de avisos y el resumen) no sale como `llm` al primer
-> intento, ajustar `prompts/` y repetir. Anotar aquí los mensajes, el origen de cada texto, las
-> alucinaciones y los tokens medios (tabla de la sección 6).
+Corrida del 14/12/2026 con `gemini-3-flash-preview` y el grupo de Telegram reales:
+
+- `probar`: `Telegram: ok` y `Gemini: ok (gemini-3-flash-preview)`.
+- `pytest -m red`: 2 passed (redacción real que pasa la verificación y publicación real).
+- `pip-audit`: `No known vulnerabilities found`.
+- `repetir --desde 2024-03-12T17 --hasta 2024-03-12T22`: salida 0, 40 bloques (14 aperturas,
+  3 escalamientos, 23 subidas) en 3 mensajes, más el resumen del 12/03.
+
+| Mensaje | Bloques | Origen del texto | Detalle |
+|---|---|---|---|
+| 19:00 | 14 aperturas | `llm` | primer intento |
+| 20:00 | 11 subidas y 3 escalamientos | `plantilla_alucinacion` | intento 1 omitió el pago `79` de Santiago; intento 2 omitió la intensidad `fuerte` |
+| 21:00 | 12 subidas | `llm` | primer intento |
+| Resumen 12/03 | 40 alertas | `llm` | primer intento |
+
+3 de 4 mensajes salieron del LLM al primer intento, así que el prompt se deja como está. Las dos
+alucinaciones registradas fueron cifras **omitidas** en un mensaje de 14 bloques; en ningún intento
+el LLM inventó cifras. La verificación hizo su trabajo: el mensaje de las 20:00 salió con la
+plantilla en vez de publicar un texto incompleto.
+
+Para repetir la medición:
+
+```bash
+uv run pytest -m red modulo3_agente_telegram/tests/e2e/test_red.py -v
+uv run python modulo3_agente_telegram/agente.py repetir --desde 2024-03-12T17 --hasta 2024-03-12T22
+# origen de cada texto (llm, llm_corregido, plantilla_alucinacion, plantilla_fallo_llm)
+uv run python -c "import json, collections; e=[x for x in map(json.loads, open('modulo2_motor_alertas/datos/repeticion.log')) if x.get('evento') in ('enviado', 'resumen_enviado') and x.get('origen_texto')]; print(len(e), 'mensajes', collections.Counter(x['origen_texto'] for x in e))"
+# alucinaciones: intento, zonas, cifras que faltaron y que sobraron
+uv run python -c "import sqlite3; [print(f) for f in sqlite3.connect('modulo2_motor_alertas/datos/repeticion.db').execute('SELECT intento, zonas_json, faltantes_json, inventadas_json FROM alucinaciones')]"
+```

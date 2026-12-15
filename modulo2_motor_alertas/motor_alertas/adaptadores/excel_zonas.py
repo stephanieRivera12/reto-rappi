@@ -100,6 +100,9 @@ def _leer_poligono(nombre: str, texto: str) -> tuple[BaseGeometry, bool]:
     texto = texto.strip()
     if texto.endswith(CIERRE_WKT):
         return _leer_completo(nombre, texto), False
+    # Santiago y Carretera Nacional vienen mal en el Excel: su WKT supera el límite de 32,767
+    # caracteres por celda y llega cortado. Los puntos perdidos no se pueden recuperar, así que
+    # se cierra el polígono con los que sí llegaron. Pasa en cada carga: no es un error nuevo.
     return _cerrar_y_validar(nombre, texto), True
 
 
